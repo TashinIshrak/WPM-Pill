@@ -80,6 +80,7 @@ final class WpmTracker {
 
     var onTypingActivity: (() -> Void)?
     var canRecordTyping: (() -> Bool)?
+    var stats: DailyStats?
     var isActivelyTyping: Bool {
         lock.lock(); defer { lock.unlock() }
         return _isActivelyTyping
@@ -158,7 +159,15 @@ final class WpmTracker {
         lock.unlock()
     }
 
+    private func flushPendingWordLocked() {
+        if inWord {
+            stats?.recordWord(1)
+            inWord = false
+        }
+    }
+
     private func resetLocked() {
+        flushPendingWordLocked()
         for i in 0..<keyDownAt.count { keyDownAt[i] = 0.0 }
         charHead = 0; charCount = 0
         wordHead = 0; wordCount = 0
@@ -197,6 +206,7 @@ final class WpmTracker {
         lock.lock()
         let gap = now - lastActivityTime
         if gap > sessionReset {
+            flushPendingWordLocked()
             charHead = 0; charCount = 0
             wordHead = 0; wordCount = 0
             burstTotalChars = 0; burstTotalWords = 0
@@ -204,6 +214,7 @@ final class WpmTracker {
             sentenceCharCount = 0; sentenceCompleted = false
             hasShownInBurst = false; smoothedWpm = 0.0
         } else if gap > Self.burstBreakSeconds {
+            flushPendingWordLocked()
             charHead = 0; charCount = 0
             wordHead = 0; wordCount = 0
             burstTotalChars = 0; burstTotalWords = 0
@@ -218,6 +229,7 @@ final class WpmTracker {
         if kind != .sentenceEnd || sentenceCharCount > 0 {
             pushCharLocked(now)
             burstTotalChars += 1
+            stats?.recordChar(1)
         }
 
         // 2. Words ring push — O(1)
@@ -229,6 +241,7 @@ final class WpmTracker {
         } else if inWord {
             pushWordLocked(start: currentWordStart, end: now)
             burstTotalWords += 1
+            stats?.recordWord(1)
             inWord = false
         }
 
@@ -284,6 +297,7 @@ final class WpmTracker {
 
         let idle = now - lastActivityTime
         if idle > sessionReset {
+            flushPendingWordLocked()
             charHead = 0; charCount = 0
             wordHead = 0; wordCount = 0
             burstTotalChars = 0; burstTotalWords = 0

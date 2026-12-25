@@ -82,6 +82,7 @@ void PillOverlay::hideImmediately() {
     shakeDx_ = 0.0;
     shakeDy_ = 0.0;
     blurHintActive_ = false;
+    if (onIdle) onIdle();
 }
 
 gboolean PillOverlay::onTickStatic(gpointer userData) {

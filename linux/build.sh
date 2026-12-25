@@ -37,6 +37,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wno-deprecated-declarations \
     "-DWPMPILL_VERSION=\"${SEMVER}\"" \
     $CFLAGS \
     "$SCRIPT_DIR/src/settings.cpp" \
+    "$SCRIPT_DIR/src/daily_stats.cpp" \
     "$SCRIPT_DIR/src/auto_updater.cpp" \
     "$SCRIPT_DIR/src/wpm_tracker.cpp" \
     "$SCRIPT_DIR/src/font_library.cpp" \

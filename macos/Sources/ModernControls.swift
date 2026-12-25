@@ -41,7 +41,8 @@ enum NavIconKind: Int {
     case glass = 1
     case shape = 2
     case timing = 3
-    case position = 4
+    case stats = 4
+    case position = 5
 }
 
 enum SocialIconKind: Int {
@@ -321,6 +322,15 @@ final class NavItem: InteractiveView {
             ctx.addLine(to: CGPoint(x: x + 10, y: y + 1.5))
             ctx.move(to: CGPoint(x: x + 8, y: y + 9.2))
             ctx.addLine(to: CGPoint(x: x + 11, y: y + 6.8))
+            ctx.strokePath()
+
+        case .stats:
+            ctx.move(to: CGPoint(x: x + 3.5, y: y + 13.5))
+            ctx.addLine(to: CGPoint(x: x + 3.5, y: y + 9.0))
+            ctx.move(to: CGPoint(x: x + 8.0, y: y + 13.5))
+            ctx.addLine(to: CGPoint(x: x + 8.0, y: y + 4.0))
+            ctx.move(to: CGPoint(x: x + 12.5, y: y + 13.5))
+            ctx.addLine(to: CGPoint(x: x + 12.5, y: y + 6.5))
             ctx.strokePath()
 
         case .position:

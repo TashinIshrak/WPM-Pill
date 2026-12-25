@@ -126,6 +126,7 @@ namespace LiveWPM
 
         public event Action TypingActivity;
         public Func<bool> CanRecordTyping;
+        public DailyStats Stats;
         public bool IsActivelyTyping { get { return _isActivelyTyping; } }
 
         public bool Paused
@@ -166,8 +167,19 @@ namespace LiveWPM
             }
         }
 
+        private void FlushPendingWordLocked()
+        {
+            if (_inWord)
+            {
+                _inWord = false;
+                DailyStats st = Stats;
+                if (st != null) st.RecordWord(1);
+            }
+        }
+
         private void ResetInternal()
         {
+            FlushPendingWordLocked();
             Array.Clear(_keyDownAt, 0, _keyDownAt.Length);
             _charHead = 0;
             _charCount = 0;
@@ -233,11 +245,11 @@ namespace LiveWPM
                 double gap = now - _lastActivityTime;
                 if (gap > sessionReset)
                 {
+                    FlushPendingWordLocked();
                     _charHead = 0; _charCount = 0;
                     _wordHead = 0; _wordCount = 0;
                     _burstTotalChars = 0;
                     _burstTotalWords = 0;
-                    _inWord = false;
                     _sentenceCharCount = 0;
                     _sentenceCompleted = false;
                     _hasShownInBurst = false;
@@ -245,11 +257,11 @@ namespace LiveWPM
                 }
                 else if (gap > BurstBreakSeconds)
                 {
+                    FlushPendingWordLocked();
                     _charHead = 0; _charCount = 0;
                     _wordHead = 0; _wordCount = 0;
                     _burstTotalChars = 0;
                     _burstTotalWords = 0;
-                    _inWord = false;
                     if (_sentenceCompleted)
                     {
                         _sentenceCharCount = 0;
@@ -262,6 +274,8 @@ namespace LiveWPM
                 {
                     PushChar(now);
                     _burstTotalChars++;
+                    DailyStats st = Stats;
+                    if (st != null) st.RecordChar(1);
                 }
 
                 // 2. Words ring push — O(1)
@@ -278,6 +292,8 @@ namespace LiveWPM
                     PushWord(_currentWordStart, now);
                     _burstTotalWords++;
                     _inWord = false;
+                    DailyStats st = Stats;
+                    if (st != null) st.RecordWord(1);
                 }
 
                 // 3. Sentence accumulator — O(1)
@@ -356,11 +372,11 @@ namespace LiveWPM
                 double idle = now - _lastActivityTime;
                 if (idle > sessionReset)
                 {
+                    FlushPendingWordLocked();
                     _charHead = 0; _charCount = 0;
                     _wordHead = 0; _wordCount = 0;
                     _burstTotalChars = 0;
                     _burstTotalWords = 0;
-                    _inWord = false;
                     _sentenceCharCount = 0;
                     _sentenceCompleted = false;
                     _smoothedWpm = 0.0;

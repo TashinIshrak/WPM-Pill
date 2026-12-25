@@ -57,7 +57,7 @@ object UiPalette {
     val negative = Color.rgb(229, 72, 77)        // #E5484D
 }
 
-enum class NavIconKind { APPEARANCE, GLASS, SHAPE, TIMING, POSITION }
+enum class NavIconKind { APPEARANCE, GLASS, SHAPE, TIMING, STATS, POSITION }
 enum class SocialIconKind { LINKTREE, YOUTUBE, INSTAGRAM, FACEBOOK, WEBSITE }
 
 fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
@@ -246,6 +246,11 @@ class NavTabButtonView(
                 c.drawOval(x + 2 * d, y + 3.5f * d, x + 14 * d, y + 15 * d, strokePaint)
                 c.drawLine(x + 6 * d, y + 1.5f * d, x + 10 * d, y + 1.5f * d, strokePaint)
                 c.drawLine(x + 8 * d, y + 9.2f * d, x + 11 * d, y + 6.8f * d, strokePaint)
+            }
+            NavIconKind.STATS -> {
+                c.drawLine(x + 3.5f * d, y + 13.5f * d, x + 3.5f * d, y + 9.0f * d, strokePaint)
+                c.drawLine(x + 8.0f * d, y + 13.5f * d, x + 8.0f * d, y + 4.0f * d, strokePaint)
+                c.drawLine(x + 12.5f * d, y + 13.5f * d, x + 12.5f * d, y + 6.5f * d, strokePaint)
             }
             NavIconKind.POSITION -> {
                 c.drawLine(x + 3 * d, y + 2.5f * d, x + 6 * d, y + 2.5f * d, strokePaint)

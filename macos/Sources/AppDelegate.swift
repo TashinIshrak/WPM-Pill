@@ -11,6 +11,7 @@ extension Notification.Name {
 /// Accessibility permission recovery.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: AppSettings!
+    private var stats: DailyStats!
     private var updater: AutoUpdater!
     private var wpm: WpmTracker!
     private var caret: CaretTracker!
@@ -54,8 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         settings = AppSettings.load()
+        stats = DailyStats.load()
         updater = AutoUpdater()
         wpm = WpmTracker(settings: settings)
+        wpm.stats = stats
         caret = CaretTracker()
         pill = PillOverlay()
 
@@ -89,6 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         stopFrameLoop()
         accessRetryTimer?.invalidate()
         accessRetryTimer = nil
+        wpm?.reset()
+        stats?.saveIfDirty()
         wpm?.stop()
         caret?.activeTracking = false
         pill?.hideImmediately()
@@ -190,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         frameTimer?.invalidate()
         frameTimer = nil
         caret?.activeTracking = false
+        stats?.saveIfDirty()
     }
 
     // ============================================================
@@ -303,6 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsController == nil {
             settingsController = SettingsWindowController(
                 settings: settings,
+                stats: stats,
                 updater: updater,
                 togglePauseCallback: { [weak self] in self?.togglePause() },
                 exitCallback: { [weak self] in self?.exitApp() },

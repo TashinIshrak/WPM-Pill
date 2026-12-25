@@ -5,6 +5,7 @@
 #include "settings.hpp"
 #include "wpm_tracker.hpp"
 
+#include <functional>
 #include <gtk/gtk.h>
 
 namespace wpmpill {
@@ -22,6 +23,8 @@ public:
 
     void wake();
     void hideImmediately();
+
+    std::function<void()> onIdle;
 
 private:
     static gboolean onTickStatic(gpointer userData);

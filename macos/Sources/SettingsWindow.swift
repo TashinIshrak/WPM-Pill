@@ -20,6 +20,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
 
     let window: NSWindow
     private let settings: AppSettings
+    private let stats: DailyStats
     private let updater: AutoUpdater
     private let togglePauseCallback: () -> Void
     private let exitCallback: () -> Void
@@ -40,6 +41,16 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     private var checkUpdateBtn: FlatButton?
     private var accessibilityBtn: FlatButton?
 
+    // Daily stats UI
+    private var todayWordsValLbl: NSTextField?
+    private var todayWordsSubLbl: NSTextField?
+    private var todayCharsValLbl: NSTextField?
+    private var todayCharsSubLbl: NSTextField?
+    private var histDateLbls: [NSTextField] = []
+    private var histCountLbls: [NSTextField] = []
+    private var lastRenderedStatsChars: Int64 = -1
+    private var lastRenderedStatsWords: Int64 = -1
+
     private var previewSampleWpm = 84
     private var syncingControls = false
     private var previewTimer: Timer?
@@ -47,6 +58,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
 
     init(
         settings: AppSettings,
+        stats: DailyStats,
         updater: AutoUpdater,
         togglePauseCallback: @escaping () -> Void,
         exitCallback: @escaping () -> Void,
@@ -54,6 +66,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         onClosed: @escaping () -> Void
     ) {
         self.settings = settings
+        self.stats = stats
         self.updater = updater
         self.togglePauseCallback = togglePauseCallback
         self.exitCallback = exitCallback
@@ -159,6 +172,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         syncActions.removeAll()
         navItems.removeAll()
         tabPages.removeAll()
+        histDateLbls.removeAll()
+        histCountLbls.removeAll()
         window.contentView = nil
         onClosed()
     }
@@ -186,6 +201,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         if shaking {
             stageView.needsDisplay = true
         }
+        refreshDailyStatsUi(force: false)
         updateAccessibilityBadge()
     }
 
@@ -261,11 +277,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             ("Glassmorphism", .glass),
             ("Shape and type", .shape),
             ("WPM and timing", .timing),
+            ("Daily stats", .stats),
             ("Position and app", .position)
         ]
 
         for (i, def) in navDefs.enumerated() {
-            let item = NavItem(frame: NSRect(x: 16, y: 152 + CGFloat(i) * 40, width: 176, height: 36))
+            let item = NavItem(frame: NSRect(x: 16, y: 148 + CGFloat(i) * 36, width: 176, height: 32))
             item.title = def.0
             item.iconKind = def.1
             item.onClick = { [weak self] in self?.selectTab(i) }
@@ -273,7 +290,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             navItems.append(item)
         }
 
-        let sbUpdate = FlatButton(frame: NSRect(x: 16, y: 376, width: 176, height: 36))
+        let sbUpdate = FlatButton(frame: NSRect(x: 16, y: 382, width: 176, height: 36))
         sbUpdate.title = "Updated · Restart"
         sbUpdate.rightMeta = ""
         sbUpdate.leftAlign = true
@@ -341,6 +358,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             buildGlassTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildShapeTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildTimingTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
+            buildStatsTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildPositionTab(left: mainLeft, top: pageTop, width: mainW, height: pageH)
         ]
 
@@ -930,7 +948,146 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     }
 
     // ============================================================
-    // TAB 4: POSITION AND APP
+    // TAB 4: DAILY STATS (Words & Characters per Day — Zero Keylogging)
+    // ============================================================
+    private func buildStatsTab(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> FlippedView {
+        let page = createPage(left: left, top: top, width: width, height: height)
+        let halfW = floor((width - 12) / 2)
+
+        // Stat Card 1: Words today
+        let wordsCard = RuledGroup(frame: NSRect(x: 0, y: 0, width: halfW, height: 112))
+        wordsCard.title = "Words today"
+        let wordsVal = UiDraw.makeLabel(
+            "0",
+            frame: NSRect(x: 16, y: 36, width: halfW - 32, height: 40),
+            font: UiFonts.mono(28.0, weight: .bold),
+            color: UiPalette.accent
+        )
+        let wordsSub = UiDraw.makeLabel(
+            "Today",
+            frame: NSRect(x: 16, y: 82, width: halfW - 32, height: 18),
+            font: UiFonts.sans(11.5),
+            color: UiPalette.textMuted
+        )
+        wordsCard.addSubview(wordsVal)
+        wordsCard.addSubview(wordsSub)
+        todayWordsValLbl = wordsVal
+        todayWordsSubLbl = wordsSub
+        page.addSubview(wordsCard)
+
+        // Stat Card 2: Characters today
+        let charsW = width - (halfW + 12)
+        let charsCard = RuledGroup(frame: NSRect(x: halfW + 12, y: 0, width: charsW, height: 112))
+        charsCard.title = "Characters today"
+        let charsVal = UiDraw.makeLabel(
+            "0",
+            frame: NSRect(x: 16, y: 36, width: charsW - 32, height: 40),
+            font: UiFonts.mono(28.0, weight: .bold),
+            color: UiPalette.textPrimary
+        )
+        let charsSub = UiDraw.makeLabel(
+            "Counts only text fields · zero logging",
+            frame: NSRect(x: 16, y: 82, width: charsW - 32, height: 18),
+            font: UiFonts.sans(11.5),
+            color: UiPalette.textMuted
+        )
+        charsCard.addSubview(charsVal)
+        charsCard.addSubview(charsSub)
+        todayCharsValLbl = charsVal
+        todayCharsSubLbl = charsSub
+        page.addSubview(charsCard)
+
+        // Card 3: Daily history (last 7 calendar days)
+        let histGroup = RuledGroup(frame: NSRect(x: 0, y: 124, width: width, height: 320))
+        histGroup.title = "Daily history"
+        histGroup.dividerYs = [78, 118, 158, 198, 238, 278]
+
+        let resetBtn = FlatButton(frame: NSRect(x: width - 116, y: 7, width: 100, height: 22))
+        resetBtn.title = "Reset today"
+        resetBtn.font = UiFonts.sans(10.8)
+        resetBtn.textColor = UiPalette.textMuted
+        resetBtn.hoverTextColor = UiPalette.textPrimary
+        resetBtn.cornerRadius = 6
+        resetBtn.onClick = { [weak self] in
+            self?.stats.resetToday()
+            self?.refreshDailyStatsUi(force: true)
+        }
+        histGroup.addSubview(resetBtn)
+
+        histDateLbls.removeAll()
+        histCountLbls.removeAll()
+        for i in 0..<7 {
+            let rowY: CGFloat = 46 + CGFloat(i) * 40
+            let dLbl = UiDraw.makeLabel(
+                "",
+                frame: NSRect(x: 16, y: rowY, width: 220, height: 20),
+                font: UiFonts.sans(12.2),
+                color: i == 0 ? UiPalette.textPrimary : UiPalette.textSecondary
+            )
+            let cLbl = UiDraw.makeLabel(
+                "",
+                frame: NSRect(x: 240, y: rowY, width: width - 256, height: 20),
+                font: UiFonts.mono(12.0),
+                color: i == 0 ? UiPalette.accent : UiPalette.textSecondary,
+                alignment: .right
+            )
+            histGroup.addSubview(dLbl)
+            histGroup.addSubview(cLbl)
+            histDateLbls.append(dLbl)
+            histCountLbls.append(cLbl)
+        }
+
+        page.addSubview(histGroup)
+        syncActions.append { [weak self] in
+            self?.refreshDailyStatsUi(force: true)
+        }
+        return page
+    }
+
+    private func refreshDailyStatsUi(force: Bool) {
+        guard let wordsVal = todayWordsValLbl,
+              let wordsSub = todayWordsSubLbl,
+              let charsVal = todayCharsValLbl,
+              let charsSub = todayCharsSubLbl else { return }
+
+        let today = stats.today()
+        if !force && today.chars == lastRenderedStatsChars && today.words == lastRenderedStatsWords {
+            return
+        }
+        lastRenderedStatsChars = today.chars
+        lastRenderedStatsWords = today.words
+
+        let yest = stats.yesterday()
+        wordsVal.stringValue = DailyStats.formatCount(today.words)
+        wordsSub.stringValue = yest.words > 0
+            ? "vs \(DailyStats.formatCount(yest.words)) yesterday"
+            : DailyStats.formatFriendlyDate(today.dateKey)
+
+        charsVal.stringValue = DailyStats.formatCount(today.chars)
+        if today.words > 0 {
+            let avg = Double(today.chars) / Double(today.words)
+            charsSub.stringValue = String(format: "%.1f chars per word", avg)
+        } else {
+            charsSub.stringValue = "Counts only text fields · zero logging"
+        }
+
+        let recent = stats.recentDays(7)
+        for i in 0..<histDateLbls.count {
+            if i < recent.count {
+                let d = recent[i]
+                histDateLbls[i].stringValue = DailyStats.formatFriendlyDate(d.dateKey)
+                histCountLbls[i].stringValue = "\(DailyStats.formatCount(d.words)) words  ·  \(DailyStats.formatCount(d.chars)) chars"
+                histDateLbls[i].isHidden = false
+                histCountLbls[i].isHidden = false
+            } else {
+                histDateLbls[i].isHidden = true
+                histCountLbls[i].isHidden = true
+            }
+        }
+    }
+
+    // ============================================================
+    // TAB 5: POSITION AND APP
     // ============================================================
     private func buildPositionTab(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> FlippedView {
         let page = createPage(left: left, top: top, width: width, height: height)

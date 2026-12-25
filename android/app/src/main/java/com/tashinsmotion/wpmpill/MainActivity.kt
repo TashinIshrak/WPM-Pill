@@ -57,6 +57,18 @@ class MainActivity : Activity() {
     private var updateStatusLbl: TextView? = null
     private var checkUpdateBtn: FlatButtonView? = null
 
+    // Daily stats UI
+    private var todayWordsValLbl: TextView? = null
+    private var todayWordsSubLbl: TextView? = null
+    private var todayCharsValLbl: TextView? = null
+    private var todayCharsSubLbl: TextView? = null
+    private val histRows = ArrayList<LinearLayout>()
+    private val histDividers = ArrayList<View>()
+    private val histDateLbls = ArrayList<TextView>()
+    private val histCountLbls = ArrayList<TextView>()
+    private var lastRenderedStatsChars = -1L
+    private var lastRenderedStatsWords = -1L
+
     private val navTabs = mutableListOf<NavTabButtonView>()
     private val tabPages = mutableListOf<View>()
     private val syncActions = mutableListOf<() -> Unit>()
@@ -77,6 +89,7 @@ class MainActivity : Activity() {
             val shown = if (live > 0) live else previewSampleWpm
 
             stageView.setLiveState(shown, live > 0)
+            refreshDailyStatsUi(force = false)
             val shaking = settings.shakeEnabled && shown > settings.shakeWpmThreshold
             if (shaking) stageView.invalidate()
             uiHandler.postDelayed(this, if (shaking) 16L else 80L)
@@ -98,7 +111,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsStore.get(this)
-        localPreviewTracker = WpmTracker(settings)
+        localPreviewTracker = WpmTracker(settings).apply {
+            onCountChar = { n -> if (!WpmAccessibilityService.isServiceConnected) DailyStatsStore.recordChar(this@MainActivity, n) }
+            onCountWord = { n -> if (!WpmAccessibilityService.isServiceConnected) DailyStatsStore.recordWord(this@MainActivity, n) }
+        }
         AutoUpdater.ensureInitialMessage(this)
         SettingsStore.addListener(externalSettingsListener)
         AutoUpdater.addListener(updaterListener)
@@ -125,6 +141,10 @@ class MainActivity : Activity() {
     override fun onPause() {
         previewLoopRunning = false
         uiHandler.removeCallbacks(previewTick)
+        if (!WpmAccessibilityService.isServiceConnected) {
+            localPreviewTracker.reset()
+        }
+        DailyStatsStore.flush(this)
         if (dragCalibrationOn) {
             dragCalibrationOn = false
             WpmAccessibilityService.instance?.setDragCalibration(false)
@@ -330,6 +350,7 @@ class MainActivity : Activity() {
             buildGlassTab(),
             buildShapeTab(),
             buildTimingTab(),
+            buildStatsTab(),
             buildPositionTab()
         )
         for (p in pages) {
@@ -490,6 +511,7 @@ class MainActivity : Activity() {
             "Glass" to NavIconKind.GLASS,
             "Shape" to NavIconKind.SHAPE,
             "Timing" to NavIconKind.TIMING,
+            "Stats" to NavIconKind.STATS,
             "Position" to NavIconKind.POSITION
         )
         for ((i, def) in defs.withIndex()) {
@@ -876,6 +898,157 @@ class MainActivity : Activity() {
 
     // ============================================================
     // TAB 4: POSITION AND APP
+    // ============================================================
+    // ============================================================
+    // TAB 4: DAILY STATS (Words & Characters per Day — Zero Keylogging)
+    // ============================================================
+    private fun buildStatsTab(): LinearLayout {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Top row: Words today + Characters today (unslopped tabular counters)
+        val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        val wordsCard = RuledGroupLayout(this, "Words today")
+        val wVal = makeLabel(this, "0", sizeSp = 26f, color = UiPalette.accent, bold = true, mono = true)
+        val wSub = makeLabel(this, "Today", sizeSp = 11.2f, color = UiPalette.textMuted).apply {
+            setPadding(0, dpInt(4f), 0, 0)
+        }
+        wordsCard.addView(wVal)
+        wordsCard.addView(wSub)
+        todayWordsValLbl = wVal
+        todayWordsSubLbl = wSub
+        topRow.addView(wordsCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dpInt(5f)
+        })
+
+        val charsCard = RuledGroupLayout(this, "Characters today")
+        val cVal = makeLabel(this, "0", sizeSp = 26f, color = UiPalette.textPrimary, bold = true, mono = true)
+        val cSub = makeLabel(this, "Zero keylogging", sizeSp = 11.2f, color = UiPalette.textMuted).apply {
+            setPadding(0, dpInt(4f), 0, 0)
+        }
+        charsCard.addView(cVal)
+        charsCard.addView(cSub)
+        todayCharsValLbl = cVal
+        todayCharsSubLbl = cSub
+        topRow.addView(charsCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dpInt(5f)
+        })
+
+        col.addView(topRow, groupLp())
+
+        // Card 2: Daily history (last 7 calendar days) + Reset today button
+        val histCard = RuledGroupLayout(this, null)
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(
+            makeLabel(this, "Daily history", sizeSp = 12.5f, color = UiPalette.textSecondary, bold = true),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val resetTodayBtn = FlatButtonView(this, "Reset today").apply {
+            textColor = UiPalette.textMuted
+            radiusDp = 6f
+            onTap = {
+                DailyStatsStore.resetToday(this@MainActivity)
+                refreshDailyStatsUi(force = true)
+            }
+        }
+        headRow.addView(resetTodayBtn, LinearLayout.LayoutParams(dpInt(96f), dpInt(28f)))
+        histCard.addView(headRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dpInt(8f)
+        })
+
+        histRows.clear()
+        histDividers.clear()
+        histDateLbls.clear()
+        histCountLbls.clear()
+        for (i in 0 until 7) {
+            if (i > 0) {
+                val div = View(this).apply { setBackgroundColor(UiPalette.hairlineSoft) }
+                histCard.addView(div, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, max(1, dpInt(1f))).apply {
+                    topMargin = dpInt(7f)
+                    bottomMargin = dpInt(7f)
+                })
+                histDividers.add(div)
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val dLbl = makeLabel(
+                this,
+                "",
+                sizeSp = 12.2f,
+                color = if (i == 0) UiPalette.textPrimary else UiPalette.textSecondary
+            )
+            val cLbl = makeLabel(
+                this,
+                "",
+                sizeSp = 11.8f,
+                color = if (i == 0) UiPalette.accent else UiPalette.textSecondary,
+                mono = true,
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            )
+            row.addView(dLbl, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(cLbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            histCard.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            histRows.add(row)
+            histDateLbls.add(dLbl)
+            histCountLbls.add(cLbl)
+        }
+
+        col.addView(histCard, groupLp())
+        syncActions.add { refreshDailyStatsUi(force = true) }
+        return col
+    }
+
+    private fun refreshDailyStatsUi(force: Boolean) {
+        val wVal = todayWordsValLbl ?: return
+        val wSub = todayWordsSubLbl ?: return
+        val cVal = todayCharsValLbl ?: return
+        val cSub = todayCharsSubLbl ?: return
+
+        val today = DailyStatsStore.today(this)
+        if (!force && today.chars == lastRenderedStatsChars && today.words == lastRenderedStatsWords) {
+            return
+        }
+        lastRenderedStatsChars = today.chars
+        lastRenderedStatsWords = today.words
+
+        val yest = DailyStatsStore.yesterday(this)
+        wVal.text = DailyStatsStore.formatCount(today.words)
+        wSub.text = if (yest.words > 0) {
+            "vs ${DailyStatsStore.formatCount(yest.words)} yesterday"
+        } else {
+            DailyStatsStore.formatFriendlyDate(today.dateKey)
+        }
+
+        cVal.text = DailyStatsStore.formatCount(today.chars)
+        cSub.text = if (today.words > 0) {
+            val avg = today.chars.toDouble() / today.words.toDouble()
+            String.format(java.util.Locale.US, "%.1f chars/word", avg)
+        } else {
+            "Text fields only · zero logging"
+        }
+
+        val recent = DailyStatsStore.recentDays(this, 7)
+        for (i in 0 until histRows.size) {
+            val show = i < recent.size
+            histRows[i].visibility = if (show) View.VISIBLE else View.GONE
+            if (i > 0 && i - 1 < histDividers.size) {
+                histDividers[i - 1].visibility = if (show) View.VISIBLE else View.GONE
+            }
+            if (show) {
+                val d = recent[i]
+                histDateLbls[i].text = DailyStatsStore.formatFriendlyDate(d.dateKey)
+                histCountLbls[i].text = "${DailyStatsStore.formatCount(d.words)} w · ${DailyStatsStore.formatCount(d.chars)} ch"
+            }
+        }
+    }
+
+    // ============================================================
+    // TAB 5: POSITION & APP
     // ============================================================
     private fun buildPositionTab(): LinearLayout {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

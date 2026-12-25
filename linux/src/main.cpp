@@ -1,4 +1,5 @@
 #include "auto_updater.hpp"
+#include "daily_stats.hpp"
 #include "font_library.hpp"
 #include "input_caret_engine.hpp"
 #include "pill_overlay.hpp"
@@ -17,6 +18,7 @@ namespace {
 struct AppRuntime {
     GtkApplication* app = nullptr;
     AppSettings settings;
+    std::unique_ptr<DailyStats> stats;
     std::unique_ptr<AutoUpdater> updater;
     std::unique_ptr<WpmTracker> tracker;
     std::unique_ptr<InputCaretEngine> input;
@@ -71,6 +73,7 @@ struct AppRuntime {
             settingsWin = std::make_unique<SettingsWindow>(
                 app,
                 settings,
+                *stats,
                 *updater,
                 *tracker,
                 [this]() {
@@ -203,10 +206,16 @@ struct AppRuntime {
 
         FontLibrary::registerBundledFonts();
         settings = AppSettings::load();
+        stats = std::make_unique<DailyStats>();
+        stats->load();
         updater = std::make_unique<AutoUpdater>();
         tracker = std::make_unique<WpmTracker>(settings);
+        tracker->stats = stats.get();
         input = std::make_unique<InputCaretEngine>(settings, *tracker);
         overlay = std::make_unique<PillOverlay>(settings, *tracker, *input);
+        overlay->onIdle = [this]() {
+            if (stats) stats->saveIfDirty();
+        };
 
         updater->onStateChanged = [this]() { onUpdaterStateChanged(); };
 
@@ -233,9 +242,12 @@ struct AppRuntime {
     void shutdown() {
         settingsWin.reset();
         if (input) input->stop();
+        if (tracker) tracker->reset();
+        if (stats) stats->saveIfDirty();
         overlay.reset();
         input.reset();
         tracker.reset();
+        stats.reset();
         updater.reset();
         if (trayMenu) {
             gtk_widget_destroy(trayMenu);

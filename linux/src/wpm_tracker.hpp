@@ -1,5 +1,6 @@
 #pragma once
 
+#include "daily_stats.hpp"
 #include "settings.hpp"
 
 #include <atomic>
@@ -42,6 +43,7 @@ public:
 
     bool isActivelyTyping() const { return activelyTyping_.load(std::memory_order_relaxed); }
 
+    DailyStats* stats = nullptr;
     std::function<void()> onTypingActivity;
 
 private:
@@ -59,6 +61,7 @@ private:
         double endTime = 0.0;
     };
 
+    void flushPendingWordLocked();
     void resetLocked();
     void pushCharLocked(double ts);
     void pushWordLocked(double start, double end);

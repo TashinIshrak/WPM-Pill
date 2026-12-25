@@ -185,6 +185,33 @@ window.wpm-root {
     font-family: monospace;
     font-size: 11.5px;
 }
+.wpm-stat-val-accent {
+    color: #E2A44D;
+    font-family: monospace;
+    font-size: 28px;
+    font-weight: 700;
+}
+.wpm-stat-val-primary {
+    color: #EDEDED;
+    font-family: monospace;
+    font-size: 28px;
+    font-weight: 700;
+}
+.wpm-hist-row {
+    border-top: 1px solid rgba(237, 237, 237, 0.06);
+    padding-top: 8px;
+    padding-bottom: 4px;
+}
+.wpm-hist-val-today {
+    color: #E2A44D;
+    font-family: monospace;
+    font-size: 12px;
+}
+.wpm-hist-val {
+    color: #A1A1A6;
+    font-family: monospace;
+    font-size: 12px;
+}
 .wpm-preset-btn {
     background-color: #202023;
     border: 1px solid rgba(237, 237, 237, 0.12);
@@ -269,6 +296,7 @@ list.wpm-font-list row:selected {
 SettingsWindow::SettingsWindow(
     GtkApplication* app,
     AppSettings& settings,
+    DailyStats& stats,
     AutoUpdater& updater,
     WpmTracker& tracker,
     std::function<void()> onClosed,
@@ -277,6 +305,7 @@ SettingsWindow::SettingsWindow(
 )
     : app_(app),
       settings_(settings),
+      stats_(stats),
       updater_(updater),
       tracker_(tracker),
       onClosed_(std::move(onClosed)),
@@ -326,6 +355,7 @@ void SettingsWindow::present() {
     syncPauseLabel();
     gtk_widget_show_all(window_);
     syncUpdateUi();
+    refreshStatsUi(true);
     gtk_window_present(GTK_WINDOW(window_));
 }
 
@@ -437,6 +467,7 @@ void SettingsWindow::buildUi() {
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildAppearancePage()), "appearance");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildShapeTypePage()), "shape");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildWpmTimingPage()), "wpm");
+    gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildStatsPage()), "stats");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildPositionAppPage()), "position");
     gtk_stack_set_visible_child_name(GTK_STACK(stack_), "appearance");
 
@@ -486,10 +517,10 @@ GtkWidget* SettingsWindow::buildSidebar() {
     gtk_widget_set_size_request(spacerTop, -1, 10);
     gtk_box_pack_start(GTK_BOX(box), spacerTop, FALSE, FALSE, 0);
 
-    const char* labels[4] = {"Appearance", "Shape and type", "WPM and timing", "Position and app"};
-    const char* ids[4] = {"appearance", "shape", "wpm", "position"};
+    const char* labels[5] = {"Appearance", "Shape and type", "WPM and timing", "Daily stats", "Position and app"};
+    const char* ids[5] = {"appearance", "shape", "wpm", "stats", "position"};
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         GtkWidget* btn = gtk_button_new_with_label(labels[i]);
         gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
         GtkWidget* lbl = gtk_bin_get_child(GTK_BIN(btn));
@@ -499,7 +530,7 @@ GtkWidget* SettingsWindow::buildSidebar() {
         navButtons_[i] = btn;
 
         auto* cb = ownCallback([this, idx = i, pageId = std::string(ids[i])]() {
-            for (int j = 0; j < 4; ++j) {
+            for (int j = 0; j < 5; ++j) {
                 GtkStyleContext* sc = gtk_widget_get_style_context(navButtons_[j]);
                 if (j == idx) gtk_style_context_add_class(sc, "active");
                 else gtk_style_context_remove_class(sc, "active");
@@ -860,6 +891,7 @@ bool SettingsWindow::tickStage() {
         previewWpm_ = targetWpm;
         gtk_widget_queue_draw(stageArea_);
     }
+    refreshStatsUi(false);
     return true;
 }
 
@@ -1519,6 +1551,138 @@ GtkWidget* SettingsWindow::buildWpmTimingPage() {
     ), FALSE, FALSE, 0);
 
     return page;
+}
+
+GtkWidget* SettingsWindow::buildStatsPage() {
+    GtkWidget* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+    gtk_container_set_border_width(GTK_CONTAINER(page), 18);
+
+    // Top row: Words today + Characters today (unslopped, clean tabular figures)
+    GtkWidget* topRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_box_set_homogeneous(GTK_BOX(topRow), TRUE);
+
+    GtkWidget* wordsBody = nullptr;
+    GtkWidget* wordsCard = makeCard("Words today", wordsBody);
+    todayWordsValLbl_ = gtk_label_new("0");
+    gtk_widget_set_halign(todayWordsValLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(todayWordsValLbl_), "wpm-stat-val-accent");
+    gtk_box_pack_start(GTK_BOX(wordsBody), todayWordsValLbl_, FALSE, FALSE, 0);
+
+    todayWordsSubLbl_ = gtk_label_new("Today");
+    gtk_widget_set_halign(todayWordsSubLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(todayWordsSubLbl_), "wpm-row-sub");
+    gtk_box_pack_start(GTK_BOX(wordsBody), todayWordsSubLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topRow), wordsCard, TRUE, TRUE, 0);
+
+    GtkWidget* charsBody = nullptr;
+    GtkWidget* charsCard = makeCard("Characters today", charsBody);
+    todayCharsValLbl_ = gtk_label_new("0");
+    gtk_widget_set_halign(todayCharsValLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(todayCharsValLbl_), "wpm-stat-val-primary");
+    gtk_box_pack_start(GTK_BOX(charsBody), todayCharsValLbl_, FALSE, FALSE, 0);
+
+    todayCharsSubLbl_ = gtk_label_new("Counts only text fields · zero logging");
+    gtk_widget_set_halign(todayCharsSubLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(todayCharsSubLbl_), "wpm-row-sub");
+    gtk_box_pack_start(GTK_BOX(charsBody), todayCharsSubLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(topRow), charsCard, TRUE, TRUE, 0);
+
+    gtk_box_pack_start(GTK_BOX(page), topRow, FALSE, FALSE, 0);
+
+    // Bottom card: Daily history (last 7 calendar days) + Reset today action
+    GtkWidget* histCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(histCard), "wpm-card");
+
+    GtkWidget* histHead = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget* histTitle = gtk_label_new("Daily history");
+    gtk_widget_set_halign(histTitle, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(histTitle), "wpm-card-title");
+    gtk_box_pack_start(GTK_BOX(histHead), histTitle, TRUE, TRUE, 0);
+
+    GtkWidget* resetTodayBtn = gtk_button_new_with_label("Reset today");
+    gtk_style_context_add_class(gtk_widget_get_style_context(resetTodayBtn), "wpm-social-btn");
+    g_signal_connect(
+        resetTodayBtn,
+        "clicked",
+        G_CALLBACK(+[](GtkButton*, gpointer data) {
+            auto* self = static_cast<SettingsWindow*>(data);
+            self->stats_.resetToday();
+            self->refreshStatsUi(true);
+        }),
+        this
+    );
+    gtk_box_pack_start(GTK_BOX(histHead), resetTodayBtn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(histCard), histHead, FALSE, FALSE, 0);
+
+    for (int i = 0; i < 7; ++i) {
+        GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        if (i > 0) {
+            gtk_style_context_add_class(gtk_widget_get_style_context(row), "wpm-hist-row");
+        }
+        gtk_widget_set_no_show_all(row, TRUE);
+
+        GtkWidget* dLbl = gtk_label_new("");
+        gtk_widget_set_halign(dLbl, GTK_ALIGN_START);
+        gtk_style_context_add_class(gtk_widget_get_style_context(dLbl), "wpm-row-label");
+        gtk_box_pack_start(GTK_BOX(row), dLbl, TRUE, TRUE, 0);
+
+        GtkWidget* cLbl = gtk_label_new("");
+        gtk_widget_set_halign(cLbl, GTK_ALIGN_END);
+        gtk_style_context_add_class(
+            gtk_widget_get_style_context(cLbl),
+            i == 0 ? "wpm-hist-val-today" : "wpm-hist-val"
+        );
+        gtk_box_pack_start(GTK_BOX(row), cLbl, FALSE, FALSE, 0);
+
+        gtk_widget_show(dLbl);
+        gtk_widget_show(cLbl);
+        histRows_[i] = row;
+        histDateLbls_[i] = dLbl;
+        histCountLbls_[i] = cLbl;
+        gtk_box_pack_start(GTK_BOX(histCard), row, FALSE, FALSE, 0);
+    }
+
+    gtk_box_pack_start(GTK_BOX(page), histCard, FALSE, FALSE, 0);
+    return page;
+}
+
+void SettingsWindow::refreshStatsUi(bool force) {
+    if (!todayWordsValLbl_) return;
+    DailyStatEntry t = stats_.today();
+    if (!force && t.chars == lastRenderedStatsChars_ && t.words == lastRenderedStatsWords_) {
+        return;
+    }
+    lastRenderedStatsChars_ = t.chars;
+    lastRenderedStatsWords_ = t.words;
+
+    DailyStatEntry y = stats_.yesterday();
+    gtk_label_set_text(GTK_LABEL(todayWordsValLbl_), DailyStats::formatCount(t.words).c_str());
+    std::string wSub = (y.words > 0)
+        ? ("vs " + DailyStats::formatCount(y.words) + " yesterday")
+        : DailyStats::formatFriendlyDate(t.dateKey);
+    gtk_label_set_text(GTK_LABEL(todayWordsSubLbl_), wSub.c_str());
+
+    gtk_label_set_text(GTK_LABEL(todayCharsValLbl_), DailyStats::formatCount(t.chars).c_str());
+    if (t.words > 0) {
+        double avg = static_cast<double>(t.chars) / static_cast<double>(t.words);
+        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), fmtDec(avg, 1, " chars per word").c_str());
+    } else {
+        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), "Counts only text fields · zero logging");
+    }
+
+    auto recent = stats_.recentDays(7);
+    for (int i = 0; i < 7; ++i) {
+        if (!histRows_[i]) continue;
+        if (i < static_cast<int>(recent.size())) {
+            const auto& d = recent[static_cast<size_t>(i)];
+            gtk_label_set_text(GTK_LABEL(histDateLbls_[i]), DailyStats::formatFriendlyDate(d.dateKey).c_str());
+            std::string counts = DailyStats::formatCount(d.words) + " words  ·  " + DailyStats::formatCount(d.chars) + " chars";
+            gtk_label_set_text(GTK_LABEL(histCountLbls_[i]), counts.c_str());
+            gtk_widget_show(histRows_[i]);
+        } else {
+            gtk_widget_hide(histRows_[i]);
+        }
+    }
 }
 
 GtkWidget* SettingsWindow::buildPositionAppPage() {

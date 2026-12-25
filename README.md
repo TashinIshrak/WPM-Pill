@@ -103,7 +103,11 @@ Open Settings at any time to preview every change live on an interactive typing 
 - Tune **Bubble stay duration** (`0.5–10.0 s`), **Fade-out** (`0.10–1.50 s`), **Hold final speed** while lingering, **Min / Max WPM** bounds, and **Hide in password fields**.
 - Optional **High-speed shake animation** when your live typing speed climbs above a configurable WPM threshold (e.g. `> 100 WPM`).
 
-### 5. Cursor Placement, App Behavior & Automatic Updates
+### 5. Daily Word & Character Stats
+- Dedicated **Daily stats** tab across Windows, macOS, Linux, and Android showing live **Words today** (compared against yesterday), **Characters today** (with average chars per word), a **7-day Daily history** list, and one-click **Reset today**.
+- Privacy-first by design: stores *only* anonymous integer totals per date (`YYYY-MM-DD`) and flushes lazily on idle/exit with zero disk I/O during typing.
+
+### 6. Cursor Placement, App Behavior & Automatic Updates
 - **Windows, macOS & Linux**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.
 - **Android**: 3 smart mobile placement modes (**Follow caret** tracking your live typing cursor letter-by-letter via Android's `EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY` with smart edge-lift, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz GPU-accelerated spring motion, and a **Quick Settings Tile** for one-tap Pause/Resume.
 - **Automatic GitHub Updates (All 4 Platforms)**: Checks GitHub Releases automatically in the background (with SHA-256 checksum verification), stages new releases silently, and displays a clean **"This app has been updated — Click to restart"** banner plus a manual **Check for update** section and toggle under *Position and app*.

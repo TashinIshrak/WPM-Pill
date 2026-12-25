@@ -16,6 +16,7 @@ $sources = @(
     (Join-Path $root 'src\AssemblyInfo.cs'),
     (Join-Path $root 'src\FontLibrary.cs'),
     (Join-Path $root 'src\Settings.cs'),
+    (Join-Path $root 'src\DailyStats.cs'),
     (Join-Path $root 'src\AutoUpdater.cs'),
     (Join-Path $root 'src\WpmTracker.cs'),
     (Join-Path $root 'src\CaretTracker.cs'),

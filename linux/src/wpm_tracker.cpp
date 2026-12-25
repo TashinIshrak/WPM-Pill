@@ -19,7 +19,15 @@ void WpmTracker::reset() {
     resetLocked();
 }
 
+void WpmTracker::flushPendingWordLocked() {
+    if (inWord_) {
+        if (stats) stats->recordWord(1);
+        inWord_ = false;
+    }
+}
+
 void WpmTracker::resetLocked() {
+    flushPendingWordLocked();
     charHead_ = 0;
     charCount_ = 0;
     wordHead_ = 0;
@@ -78,6 +86,7 @@ void WpmTracker::recordKeyEvent(KeyKind kind, EventSource source) {
 
         const double gap = now - lastActivityTime_;
         if (gap > sessionReset) {
+            flushPendingWordLocked();
             charHead_ = 0;
             charCount_ = 0;
             wordHead_ = 0;
@@ -90,6 +99,7 @@ void WpmTracker::recordKeyEvent(KeyKind kind, EventSource source) {
             hasShownInBurst_ = false;
             smoothedWpm_ = 0.0;
         } else if (gap > kBurstBreakSeconds) {
+            flushPendingWordLocked();
             charHead_ = 0;
             charCount_ = 0;
             wordHead_ = 0;
@@ -106,6 +116,7 @@ void WpmTracker::recordKeyEvent(KeyKind kind, EventSource source) {
         if (kind != KeyKind::SentenceEnd || sentenceCharCount_ > 0) {
             pushCharLocked(now);
             burstTotalChars_++;
+            if (stats) stats->recordChar(1);
         }
 
         if (kind == KeyKind::WordChar) {
@@ -116,6 +127,7 @@ void WpmTracker::recordKeyEvent(KeyKind kind, EventSource source) {
         } else if (inWord_) {
             pushWordLocked(currentWordStart_, now);
             burstTotalWords_++;
+            if (stats) stats->recordWord(1);
             inWord_ = false;
         }
 

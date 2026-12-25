@@ -68,12 +68,22 @@ class WpmTracker(private val settings: AppSettings) {
         private set
 
     var onTypingActivity: (() -> Unit)? = null
+    var onCountChar: ((Int) -> Unit)? = null
+    var onCountWord: ((Int) -> Unit)? = null
 
     fun reset() {
         synchronized(lock) { resetLocked() }
     }
 
+    private fun flushPendingWordLocked() {
+        if (inWord) {
+            onCountWord?.invoke(1)
+            inWord = false
+        }
+    }
+
     private fun resetLocked() {
+        flushPendingWordLocked()
         charHead = 0; charCount = 0
         wordHead = 0; wordCount = 0
         burstTotalChars = 0; burstTotalWords = 0
@@ -169,6 +179,7 @@ class WpmTracker(private val settings: AppSettings) {
         synchronized(lock) {
             val gap = now - lastActivityTime
             if (gap > sessionReset) {
+                flushPendingWordLocked()
                 charHead = 0; charCount = 0
                 wordHead = 0; wordCount = 0
                 burstTotalChars = 0; burstTotalWords = 0
@@ -176,6 +187,7 @@ class WpmTracker(private val settings: AppSettings) {
                 sentenceCharCount = 0; sentenceCompleted = false
                 hasShownInBurst = false; smoothedWpm = 0.0
             } else if (gap > BURST_BREAK_SECONDS) {
+                flushPendingWordLocked()
                 charHead = 0; charCount = 0
                 wordHead = 0; wordCount = 0
                 burstTotalChars = 0; burstTotalWords = 0
@@ -189,6 +201,7 @@ class WpmTracker(private val settings: AppSettings) {
             if (kind != KeyKind.SENTENCE_END || sentenceCharCount > 0) {
                 pushCharLocked(now)
                 burstTotalChars++
+                onCountChar?.invoke(1)
             }
 
             if (kind == KeyKind.WORD_CHAR) {
@@ -199,6 +212,7 @@ class WpmTracker(private val settings: AppSettings) {
             } else if (inWord) {
                 pushWordLocked(currentWordStart, now)
                 burstTotalWords++
+                onCountWord?.invoke(1)
                 inWord = false
             }
 
@@ -249,6 +263,7 @@ class WpmTracker(private val settings: AppSettings) {
 
             val idle = now - lastActivityTime
             if (idle > sessionReset) {
+                flushPendingWordLocked()
                 charHead = 0; charCount = 0
                 wordHead = 0; wordCount = 0
                 burstTotalChars = 0; burstTotalWords = 0

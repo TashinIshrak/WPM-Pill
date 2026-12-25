@@ -131,6 +131,8 @@ class WpmAccessibilityService : AccessibilityService() {
         caretHandler = Handler(ht.looper)
 
         tracker.onTypingActivity = { wakeFrameLoop() }
+        tracker.onCountChar = { n -> DailyStatsStore.recordChar(this, n) }
+        tracker.onCountWord = { n -> DailyStatsStore.recordWord(this, n) }
         SettingsStore.addListener(settingsListener)
         instance = this
     }
@@ -222,6 +224,8 @@ class WpmAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         SettingsStore.removeListener(settingsListener)
         stopFrameLoop()
+        if (::tracker.isInitialized) tracker.reset()
+        DailyStatsStore.flush(this)
         caretHandler?.removeCallbacksAndMessages(null)
         caretThread?.quitSafely()
         caretThread = null
@@ -444,5 +448,6 @@ class WpmAccessibilityService : AccessibilityService() {
         frameLoopRunning = false
         liveWpm = 0
         Choreographer.getInstance().removeFrameCallback(frameCallback)
+        DailyStatsStore.flush(this)
     }
 }
