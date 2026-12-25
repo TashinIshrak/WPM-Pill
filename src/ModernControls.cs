@@ -1370,4 +1370,42 @@ namespace LiveWPM
             }
         }
     }
+
+    /// <summary>
+    /// Crisp two-tone compound wordmark ("WPM" in primary ivory + "Pill" in warm brass)
+    /// rendered with typographic kerning so both halves read seamlessly as one brand mark.
+    /// </summary>
+    internal sealed class TwoToneWordmark : Control
+    {
+        public string PartOne = "WPM";
+        public string PartTwo = "Pill";
+        public Color ColorOne = UiPalette.TextPrimary;
+        public Color ColorTwo = UiPalette.Accent;
+
+        public TwoToneWordmark()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Font = new Font("Segoe UI", 14.0f, FontStyle.Bold);
+            Size = new Size(168, 26);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.Clear(Parent != null ? Parent.BackColor : UiPalette.Sidebar);
+
+            using (var sf = new StringFormat(StringFormat.GenericTypographic))
+            using (var b1 = new SolidBrush(ColorOne))
+            using (var b2 = new SolidBrush(ColorTwo))
+            {
+                sf.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
+                SizeF s1 = g.MeasureString(PartOne, Font, PointF.Empty, sf);
+                float y = (Height - s1.Height) * 0.5f;
+                g.DrawString(PartOne, Font, b1, 0f, y, sf);
+                g.DrawString(PartTwo, Font, b2, s1.Width + 0.5f, y, sf);
+            }
+        }
+    }
 }

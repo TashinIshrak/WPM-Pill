@@ -1,14 +1,14 @@
-# WPM-Pill
+# WPMPill
 
 A lightweight native Windows app by **TashinsMotion** that shows your live typing speed (WPM) in a quiet floating pill of numbers right beside your typing cursor — with a graphite Settings UI, 120 Hz spring-smoothed motion, live frosted glassmorphism, embedded DM Sans typography, and full customization.
 
 ## Run
 
-Double-click `LiveWPM.exe`.
+Double-click `WPMPill.exe`.
 
-- Opens the **LiveWPM** settings window with a live interactive typing stage (`Paper`, `Code`, and `Glass` backdrops) and inline typing test box.
+- Opens the **WPMPill** settings window with a live interactive typing stage (`Paper`, `Code`, and `Glass` backdrops) and inline typing test box.
 - Closing the window frees the UI from memory and stays active quietly in the **system tray** (`0%` idle CPU).
-- Click the tray icon (or launch `LiveWPM.exe` again) to reopen Settings; right-click the tray icon to Pause/Resume or Quit.
+- Click the tray icon (or launch `WPMPill.exe` again) to reopen Settings; right-click the tray icon to Pause/Resume or Quit.
 
 ## Features
 

@@ -33,7 +33,8 @@ namespace LiveWPM
     internal sealed class AppSettings
     {
         private const string StartupRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string StartupValueName = "LiveWPM";
+        private const string StartupValueName = "WPMPill";
+        private const string LegacyStartupValueName = "LiveWPM";
         private const int CurrentSettingsVersion = 5;
 
         // Runtime-only state & change counter
@@ -287,7 +288,7 @@ namespace LiveWPM
             {
                 string dir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "LiveWPM");
+                    "WPMPill");
                 return Path.Combine(dir, "settings.ini");
             }
         }
@@ -514,6 +515,8 @@ namespace LiveWPM
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupRegPath, true))
                 {
                     if (key == null) return;
+                    // Remove legacy LiveWPM startup entry cleanly if present
+                    key.DeleteValue(LegacyStartupValueName, false);
                     if (enable)
                         key.SetValue(StartupValueName, "\"" + exePath + "\" --minimized");
                     else

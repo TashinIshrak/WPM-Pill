@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    Deploys WPM-Pill (LiveWPM.exe) — strictly restricted to the 'main' branch.
+    Deploys WPMPill (WPMPill.exe) — strictly restricted to the 'main' branch.
 .DESCRIPTION
     1. Enforces that the active Git branch is strictly 'main'.
-    2. Rebuilds LiveWPM.exe via build.ps1.
+    2. Rebuilds WPMPill.exe via build.ps1.
     3. Packages a versioned ZIP + SHA-256 checksum into dist/.
     4. Optionally commits, tags, and pushes 'main' to origin when -Push is specified.
 .EXAMPLE
@@ -35,7 +35,8 @@ try {
         Write-Error 'Failed to determine current Git branch.'
         exit 1
     }
-    if ($branch -ne 'main') {
+    $isCiMain = ($branch -eq 'HEAD' -and $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF -eq 'refs/heads/main')
+    if ($branch -ne 'main' -and -not $isCiMain) {
         Write-Host ("DEPLOY BLOCKED: Current branch is '{0}'. Deployment is allowed on 'main' branch only." -f $branch) -ForegroundColor Red
         Write-Host "Switch to 'main' first: git checkout main" -ForegroundColor Yellow
         exit 1
@@ -50,7 +51,7 @@ try {
         throw "Build failed with exit code $LASTEXITCODE"
     }
 
-    $exePath = Join-Path $root 'LiveWPM.exe'
+    $exePath = Join-Path $root 'WPMPill.exe'
     $readmePath = Join-Path $root 'README.md'
     $version = (Get-Item $exePath).VersionInfo.FileVersion
     if ([string]::IsNullOrWhiteSpace($version)) { $version = '1.0.0.0' }
@@ -60,9 +61,9 @@ try {
     $distDir = Join-Path $root 'dist'
     New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-    $zipName = "WPM-Pill-$label.zip"
+    $zipName = "WPMPill-$label.zip"
     $zipPath = Join-Path $distDir $zipName
-    $hashPath = Join-Path $distDir "WPM-Pill-$label.sha256.txt"
+    $hashPath = Join-Path $distDir "WPMPill-$label.sha256.txt"
 
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Compress-Archive -Path @($exePath, $readmePath) -DestinationPath $zipPath -CompressionLevel Optimal
@@ -70,7 +71,7 @@ try {
     $exeHash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash
     $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
     @(
-        "$exeHash  LiveWPM.exe"
+        "$exeHash  WPMPill.exe"
         "$zipHash  $zipName"
     ) | Set-Content -Path $hashPath -Encoding ASCII
 

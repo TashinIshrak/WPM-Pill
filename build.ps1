@@ -7,7 +7,7 @@ if (-not (Test-Path $csc)) {
     throw "C# compiler not found at $csc"
 }
 
-$outExe = Join-Path $root 'LiveWPM.exe'
+$outExe = Join-Path $root 'WPMPill.exe'
 $manifest = Join-Path $root 'src\app.manifest'
 $dmRegular = Join-Path $root 'assets\DMSans-Regular.ttf'
 $dmBold = Join-Path $root 'assets\DMSans-Bold.ttf'
@@ -24,8 +24,8 @@ $sources = @(
     (Join-Path $root 'src\Program.cs')
 )
 
-# Stop any running instance before overwriting LiveWPM.exe
-Get-Process -Name 'LiveWPM' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Stop any running instance before overwriting WPMPill.exe
+Get-Process -Name 'WPMPill','LiveWPM' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 150
 
 $extraArgs = @()
