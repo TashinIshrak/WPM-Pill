@@ -406,7 +406,11 @@ final class WpmTracker {
             if wasActive { lastActivityTime = now }
             lock.unlock()
             if wasActive {
-                DispatchQueue.main.async { [weak self] in self?.onTypingActivity?() }
+                if Thread.isMainThread {
+                    onTypingActivity?()
+                } else {
+                    DispatchQueue.main.async { [weak self] in self?.onTypingActivity?() }
+                }
             }
             return
         }
@@ -414,7 +418,11 @@ final class WpmTracker {
         let shift = flags.contains(.maskShift)
         if let kind = classifyKey(vk: vk, shift: shift, event: event) {
             recordKeyEvent(at: now, kind: kind)
-            DispatchQueue.main.async { [weak self] in self?.onTypingActivity?() }
+            if Thread.isMainThread {
+                onTypingActivity?()
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.onTypingActivity?() }
+            }
         }
     }
 

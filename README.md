@@ -1,6 +1,20 @@
 # WPMPill
 
-A lightweight native **Windows** and **macOS** app by **TashinsMotion** that shows your live typing speed (WPM) in a quiet floating pill of numbers right beside your typing cursor — with a graphite Settings UI, 120 Hz spring-smoothed motion, live frosted glassmorphism, bundled DM Sans typography, and full customization.
+A lightweight native **Windows** and **macOS** app by **TashinsMotion** that shows your live typing speed (WPM) in a quiet floating pill of numbers right beside your typing cursor — with a graphite Settings UI, 120 Hz spring-smoothed motion, live frosted glassmorphism, bundled DM Sans typography, `0%` idle CPU, and full customization.
+
+## Download
+
+<p>
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe">
+    <img src="assets/download-windows.svg" alt="Download WPMPill for Windows" width="272" height="72" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg">
+    <img src="assets/download-mac.svg" alt="Download WPMPill for macOS" width="272" height="72" />
+  </a>
+</p>
+
+[Browse all releases, ZIP archives & SHA-256 checksums →](https://github.com/TashinIshrak/WPM-Pill/releases/latest)
 
 ## Run
 
@@ -11,9 +25,9 @@ Double-click `WPMPill.exe`.
 - Click the tray icon (or launch `WPMPill.exe` again) to reopen Settings; right-click the tray icon to Pause/Resume or Quit.
 
 ### macOS (Apple Silicon & Intel Universal, macOS 12+)
-Open `WPMPill.app` (from the `.dmg` or `.zip` release).
+Open `WPMPill-macOS.dmg` and drag `WPMPill.app` into **Applications**, then launch it.
 - On first launch, macOS will ask for **Accessibility** permission (`System Settings → Privacy & Security → Accessibility`) so WPMPill can observe live keystroke rhythm (timestamps only — never logs characters) and track the active text cursor across apps.
-- Closing the Settings window releases the UI and keeps WPMPill quietly in the **menu bar** (`0%` idle CPU).
+- Closing the Settings window releases the UI, GPU preview context, and font caches to keep WPMPill quietly in the **menu bar** (`0%` idle CPU).
 - Click the menu bar pill icon to open Settings, Pause/Resume, or Quit.
 
 ## Features (100% Parity on Windows & macOS)

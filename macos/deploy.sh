@@ -37,13 +37,15 @@ mkdir -p "$DIST_DIR"
 
 ZIP_NAME="WPMPill-macOS-${TAG}.zip"
 DMG_NAME="WPMPill-macOS-${TAG}.dmg"
+LATEST_DMG_NAME="WPMPill-macOS.dmg"
 SHA_NAME="WPMPill-macOS-${TAG}.sha256.txt"
 
 ZIP_PATH="$DIST_DIR/$ZIP_NAME"
 DMG_PATH="$DIST_DIR/$DMG_NAME"
+LATEST_DMG_PATH="$DIST_DIR/$LATEST_DMG_NAME"
 SHA_PATH="$DIST_DIR/$SHA_NAME"
 
-rm -f "$ZIP_PATH" "$DMG_PATH" "$SHA_PATH"
+rm -f "$ZIP_PATH" "$DMG_PATH" "$LATEST_DMG_PATH" "$SHA_PATH"
 
 echo "Packaging $ZIP_NAME..."
 ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$ZIP_PATH"
@@ -63,9 +65,12 @@ hdiutil create \
     "$DMG_PATH" >/dev/null
 rm -rf "$DMG_STAGE"
 
+# Stable alias for one-click README latest release downloads
+cp "$DMG_PATH" "$LATEST_DMG_PATH"
+
 (
     cd "$DIST_DIR"
-    shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > "$SHA_PATH"
+    shasum -a 256 "$DMG_NAME" "$LATEST_DMG_NAME" "$ZIP_NAME" > "$SHA_PATH"
 )
 
 echo "Packaged macOS DMG: $DMG_PATH"

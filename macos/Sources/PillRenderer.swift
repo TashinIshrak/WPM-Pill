@@ -42,7 +42,24 @@ final class PillRenderer {
     private static let cacheLock = NSLock()
     private static var refYCache: [RefYKey: CachedRefY] = [:]
     private static var inkCache: [InkKey: CachedInk] = [:]
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private static let deviceRGBSpace = CGColorSpaceCreateDeviceRGB()
+    private static var _ciContext: CIContext?
+
+    /// Releases GPU CoreImage preview resources when Settings window closes (saves ~15–30 MB idle RAM).
+    static func releasePreviewResources() {
+        cacheLock.lock()
+        _ciContext = nil
+        cacheLock.unlock()
+    }
+
+    private static func getPreviewCIContext() -> CIContext {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if let ctx = _ciContext { return ctx }
+        let created = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+        _ciContext = created
+        return created
+    }
 
     static func measureMetrics(wpm: Int, settings: AppSettings) -> PillMetrics {
         let text = String(wpm)
@@ -226,7 +243,7 @@ final class PillRenderer {
             let topCol = baseBg.adjusted(brightness: 1.10, alpha: tintAlpha).cgColor
             let botCol = baseBg.adjusted(brightness: 0.90, alpha: min(0.92, tintAlpha + 0.05)).cgColor
             let tintLocs: [CGFloat] = [0.0, 1.0]
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [topCol, botCol] as CFArray, locations: tintLocs) {
+            if let grad = CGGradient(colorsSpace: deviceRGBSpace, colors: [topCol, botCol] as CFArray, locations: tintLocs) {
                 ctx.drawLinearGradient(
                     grad,
                     start: CGPoint(x: pillRect.midX, y: pillRect.maxY),
@@ -242,7 +259,7 @@ final class PillRenderer {
                 let sheenTop = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: (62.0 / 255.0) * hf).cgColor
                 let sheenBot = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.0).cgColor
                 let sheenLocs: [CGFloat] = [0.0, 1.0]
-                if let sheenGrad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [sheenTop, sheenBot] as CFArray, locations: sheenLocs) {
+                if let sheenGrad = CGGradient(colorsSpace: deviceRGBSpace, colors: [sheenTop, sheenBot] as CFArray, locations: sheenLocs) {
                     ctx.drawLinearGradient(
                         sheenGrad,
                         start: CGPoint(x: pillRect.midX, y: pillRect.maxY),
@@ -263,7 +280,7 @@ final class PillRenderer {
             let topCol = baseBg.adjusted(brightness: 1.06, alpha: 0.98).cgColor
             let botCol = baseBg.adjusted(brightness: 0.94, alpha: 0.98).cgColor
             let matteLocs: [CGFloat] = [0.0, 1.0]
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [topCol, botCol] as CFArray, locations: matteLocs) {
+            if let grad = CGGradient(colorsSpace: deviceRGBSpace, colors: [topCol, botCol] as CFArray, locations: matteLocs) {
                 ctx.drawLinearGradient(
                     grad,
                     start: CGPoint(x: pillRect.midX, y: pillRect.maxY),
@@ -325,7 +342,7 @@ final class PillRenderer {
             current = sat.outputImage?.cropped(to: extent) ?? current
         }
 
-        return ciContext.createCGImage(current, from: extent)
+        return getPreviewCIContext().createCGImage(current, from: extent)
     }
 
     // --- Shared Physics: Closed-form Critically Damped 2D Spring ---

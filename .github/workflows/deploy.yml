@@ -133,6 +133,7 @@ jobs:
         with:
           name: macos-release
           path: |
+            dist/WPMPill-macOS.dmg
             dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.dmg
             dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.zip
             dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.sha256.txt
@@ -159,8 +160,9 @@ jobs:
 
       - name: Flatten release assets
         run: |
-          find release-assets -type f -mindepth 2 -exec mv -t release-assets/ {} +
-          ls -la release-assets
+          mkdir -p release-flat
+          find release-assets -type f -exec cp -t release-flat/ {} +
+          ls -la release-flat
 
       - name: Publish GitHub Release
         env:
@@ -169,10 +171,10 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
-            gh release upload "$TAG" release-assets/* --clobber
+            gh release upload "$TAG" release-flat/* --clobber
           else
             echo "Creating new release $TAG..."
-            gh release create "$TAG" release-assets/* \
+            gh release create "$TAG" release-flat/* \
               --title "WPMPill $TAG" \
               --generate-notes
           fi

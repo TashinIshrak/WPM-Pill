@@ -11,16 +11,27 @@ struct CaretSample {
 
 /// Tracks the active text caret across macOS apps using the Accessibility API (AXUIElement)
 /// on a dedicated high-priority background queue so typing and 120Hz rendering never block.
-/// Automatically detects secure password fields (AXSecureTextField) and supports mouse fallback.
+/// Optimized for minimal CPU & zero idle polling:
+/// - Event-driven NSWorkspace app-switch observer (zero 120Hz frontmostApplication IPC)
+/// - Cached primary display height updated on screen parameter change
+/// - Cached password-field subrole check (throttled to 120ms within same app, instant on switch)
+/// - autoreleasepool per background poll so ObjC/CF temporaries never accumulate
 final class CaretTracker {
     private let queue = DispatchQueue(label: "com.tashinsmotion.wpmpill.caret", qos: .userInteractive)
     private let lock = NSLock()
 
     private var latest = CaretSample()
-    private var lastFrontPid: pid_t = -1
+    private var frontmostPid: pid_t = -1
+    private var lastPwdCheckPid: pid_t = -1
+    private var lastPwdCheckTime: Double = -100.0
+    private var cachedIsPassword: Bool = false
+    private var cachedPrimaryHeight: CGFloat = CGDisplayBounds(CGMainDisplayID()).height
+
     private var pollTimer: DispatchSourceTimer?
     private var _activeTracking: Bool = false
     private var pendingRefresh: Bool = false
+    private var workspaceObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
 
     var activeTracking: Bool {
         get {
@@ -39,13 +50,55 @@ final class CaretTracker {
         }
     }
 
-    static func isAccessibilityTrusted(prompt: Bool = false) -> Bool {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
+    init() {
+        frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
+
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] note in
+            guard let self = self else { return }
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier ?? -1
+            self.lock.lock()
+            if pid != -1 && pid != self.frontmostPid {
+                self.frontmostPid = pid
+                self.cachedIsPassword = false
+                self.lastPwdCheckPid = -1
+                self.lastPwdCheckTime = -100.0
+                self.latest.hasCaret = false
+                self.latest.isPasswordField = false
+            }
+            self.lock.unlock()
+        }
+
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            let h = CGDisplayBounds(CGMainDisplayID()).height
+            self.lock.lock()
+            self.cachedPrimaryHeight = h
+            self.lock.unlock()
+        }
     }
 
     deinit {
         stopContinuousPolling()
+        if let obs = workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(obs)
+        }
+        if let obs = screenObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    static func isAccessibilityTrusted(prompt: Bool = false) -> Bool {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
     }
 
     /// Non-blocking coalesced refresh triggered on keystrokes (6ms settle lets target app move its caret).
@@ -63,22 +116,17 @@ final class CaretTracker {
             self.lock.lock()
             self.pendingRefresh = false
             self.lock.unlock()
-            self.pollFocusedCaret()
+            autoreleasepool {
+                self.pollFocusedCaret()
+            }
         }
     }
 
+    /// O(1) lock-guarded snapshot with zero IPC on the 120Hz frame loop.
     func getLatest(allowMouseFallback: Bool) -> CaretSample {
         let now = CACurrentMediaTime()
-        let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
 
         lock.lock()
-        if frontPid != -1 && frontPid != lastFrontPid {
-            lastFrontPid = frontPid
-            if now - latest.timestamp > 0.15 {
-                latest.hasCaret = false
-                latest.isPasswordField = false
-            }
-        }
         let snap = latest
         lock.unlock()
 
@@ -101,9 +149,11 @@ final class CaretTracker {
         queue.async { [weak self] in
             guard let self = self, self.pollTimer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: self.queue)
-            timer.schedule(deadline: .now() + .milliseconds(24), repeating: .milliseconds(24))
+            timer.schedule(deadline: .now() + .milliseconds(24), repeating: .milliseconds(24), leeway: .milliseconds(4))
             timer.setEventHandler { [weak self] in
-                self?.pollFocusedCaret()
+                autoreleasepool {
+                    self?.pollFocusedCaret()
+                }
             }
             timer.resume()
             self.pollTimer = timer
@@ -127,33 +177,47 @@ final class CaretTracker {
         }
         let focused = focusedRef as! AXUIElement
 
-        // 1. Check secure password field subrole
-        var subroleObj: CFTypeRef?
-        let isPassword: Bool
-        if AXUIElementCopyAttributeValue(focused, kAXSubroleAttribute as CFString, &subroleObj) == .success,
-           let subrole = subroleObj as? String,
-           subrole == kAXSecureTextFieldSubrole {
-            isPassword = true
-        } else {
-            isPassword = false
+        // 1. Password field detection (cached up to 120ms within same frontmost app, instant on app switch)
+        let now = CACurrentMediaTime()
+        lock.lock()
+        let pid = frontmostPid
+        let needPwdCheck = (pid != lastPwdCheckPid) || ((now - lastPwdCheckTime) >= 0.12)
+        var isPassword = cachedIsPassword
+        lock.unlock()
+
+        if needPwdCheck {
+            var subroleObj: CFTypeRef?
+            if AXUIElementCopyAttributeValue(focused, kAXSubroleAttribute as CFString, &subroleObj) == .success,
+               let subrole = subroleObj as? String,
+               subrole == kAXSecureTextFieldSubrole {
+                isPassword = true
+            } else {
+                isPassword = false
+            }
+            lock.lock()
+            lastPwdCheckPid = pid
+            lastPwdCheckTime = now
+            cachedIsPassword = isPassword
+            lock.unlock()
+        }
+
+        if isPassword {
+            publish(rect: .zero, isPassword: true)
+            return
         }
 
         // 2. Try exact selected text range caret bounds
         if let axRect = queryExactCaretRect(element: focused) {
             let cocoaRect = axRectToCocoa(axRect)
-            publish(rect: cocoaRect, isPassword: isPassword)
+            publish(rect: cocoaRect, isPassword: false)
             return
         }
 
         // 3. Fallback: single-line text box right edge
         if let boxRect = querySingleLineBoxFallback(element: focused) {
             let cocoaRect = axRectToCocoa(boxRect)
-            publish(rect: cocoaRect, isPassword: isPassword)
+            publish(rect: cocoaRect, isPassword: false)
             return
-        }
-
-        if isPassword {
-            publish(rect: .zero, isPassword: true)
         }
     }
 
@@ -168,21 +232,18 @@ final class CaretTracker {
         var selRange = CFRange(location: 0, length: 0)
         guard AXValueGetValue(rangeVal, .cfRange, &selRange) else { return nil }
 
-        // Direct caret position (end of selection)
         let caretLoc = selRange.location + selRange.length
         if let direct = boundsForRange(element: element, range: CFRange(location: caretLoc, length: 0)),
            isReasonableCaretRect(direct) {
             return CGRect(x: direct.maxX, y: direct.minY, width: max(1, direct.width), height: max(12, direct.height))
         }
 
-        // End-of-line trick (same as Windows UIA3): query character immediately left of caret and use its right edge!
         if caretLoc > 0,
            let prevChar = boundsForRange(element: element, range: CFRange(location: caretLoc - 1, length: 1)),
            isReasonableCaretRect(prevChar) {
             return CGRect(x: prevChar.maxX, y: prevChar.minY, width: 2, height: max(12, prevChar.height))
         }
 
-        // Start-of-line trick: query character immediately right of caret and use its left edge
         if let nextChar = boundsForRange(element: element, range: CFRange(location: caretLoc, length: 1)),
            isReasonableCaretRect(nextChar) {
             return CGRect(x: nextChar.minX, y: nextChar.minY, width: 2, height: max(12, nextChar.height))
@@ -241,16 +302,16 @@ final class CaretTracker {
 
     /// Converts macOS AX top-left global screen coordinates into Cocoa bottom-left screen coordinates.
     private func axRectToCocoa(_ ax: CGRect) -> NSRect {
-        let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+        lock.lock()
+        let primaryHeight = cachedPrimaryHeight
+        lock.unlock()
         let cocoaY = primaryHeight - ax.origin.y - ax.size.height
         return NSRect(x: ax.origin.x, y: cocoaY, width: ax.size.width, height: ax.size.height)
     }
 
     private func publish(rect: NSRect, isPassword: Bool) {
         let now = CACurrentMediaTime()
-        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
         lock.lock()
-        if pid != -1 { lastFrontPid = pid }
         latest = CaretSample(
             hasCaret: !rect.isEmpty,
             isPasswordField: isPassword,

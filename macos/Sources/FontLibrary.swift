@@ -2,7 +2,7 @@ import Cocoa
 import CoreText
 
 /// Manages the bundled DM Sans fonts inside WPMPill.app/Contents/Resources/Fonts,
-/// curated default fonts, and lazy access to all installed macOS system fonts.
+/// curated default fonts, O(1) bounded NSFont caching, and lazy access to macOS system fonts.
 final class FontLibrary {
     static let defaultFonts: [String] = [
         "DM Sans",
@@ -16,12 +16,25 @@ final class FontLibrary {
         "Verdana"
     ]
 
+    private struct FontKey: Hashable {
+        let family: String
+        let sizeTenths: Int
+        let bold: Bool
+    }
+
+    private static let lock = NSLock()
     private static var registeredBundled = false
     private static var cachedSystemFonts: [String]?
+    private static var fontCache: [FontKey: NSFont] = [:]
 
     static func registerBundledFonts() {
-        guard !registeredBundled else { return }
+        lock.lock()
+        if registeredBundled {
+            lock.unlock()
+            return
+        }
         registeredBundled = true
+        lock.unlock()
 
         let resourceDirs: [URL?] = [
             Bundle.main.resourceURL?.appendingPathComponent("Fonts"),
@@ -44,40 +57,71 @@ final class FontLibrary {
     }
 
     static func getSystemFonts() -> [String] {
-        if let cached = cachedSystemFonts { return cached }
+        lock.lock()
+        if let cached = cachedSystemFonts {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
         registerBundledFonts()
         let families = NSFontManager.shared.availableFontFamilies
             .filter { !$0.isEmpty && !$0.hasPrefix(".") }
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+
+        lock.lock()
         cachedSystemFonts = families
+        lock.unlock()
         return families
     }
 
-    /// Creates a font for any default or system family with safe bold/regular fallback.
+    /// Releases the system font name list when the Settings window closes to keep idle RAM minimal.
+    static func clearSystemFontCache() {
+        lock.lock()
+        cachedSystemFonts = nil
+        lock.unlock()
+    }
+
+    /// Creates a font for any default or system family with O(1) bounded caching and safe fallback.
     static func createFont(family preferred: String, size: CGFloat, bold: Bool) -> NSFont {
+        let key = FontKey(family: preferred, sizeTenths: Int(round(size * 10.0)), bold: bold)
+        lock.lock()
+        if let hit = fontCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
         registerBundledFonts()
 
+        let resolved: NSFont
         if preferred.caseInsensitiveCompare("SF Pro Display") == .orderedSame {
-            return NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
-        }
-        if preferred.caseInsensitiveCompare("SF Mono") == .orderedSame {
-            return NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+            resolved = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        } else if preferred.caseInsensitiveCompare("SF Mono") == .orderedSame {
+            resolved = NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        } else if let f = tryCreate(family: preferred, size: size, bold: bold) {
+            resolved = f
+        } else if preferred.caseInsensitiveCompare("DM Sans") == .orderedSame,
+                  let fallbackDm = findDmSansFallback(size: size, bold: bold) {
+            resolved = fallbackDm
+        } else {
+            resolved = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
         }
 
-        if let f = tryCreate(family: preferred, size: size, bold: bold) {
-            return f
-        }
+        lock.lock()
+        if fontCache.count >= 32 { fontCache.removeAll(keepingCapacity: true) }
+        fontCache[key] = resolved
+        lock.unlock()
+        return resolved
+    }
 
-        // Optical-size prefix fallback (e.g. "DM Sans 14pt" if installed separately)
-        if preferred.caseInsensitiveCompare("DM Sans") == .orderedSame {
-            for fam in getSystemFonts() where fam.lowercased().hasPrefix("dm sans") {
-                if let f = tryCreate(family: fam, size: size, bold: bold) {
-                    return f
-                }
+    private static func findDmSansFallback(size: CGFloat, bold: Bool) -> NSFont? {
+        for fam in NSFontManager.shared.availableFontFamilies where fam.lowercased().hasPrefix("dm sans") {
+            if let f = tryCreate(family: fam, size: size, bold: bold) {
+                return f
             }
         }
-
-        return NSFont.systemFont(ofSize: size, weight: bold ? .bold : .regular)
+        return nil
     }
 
     private static func tryCreate(family: String, size: CGFloat, bold: Bool) -> NSFont? {

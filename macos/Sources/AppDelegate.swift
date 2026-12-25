@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.accessRetryTimer = nil
                 }
             }
+            t.tolerance = 0.3
             RunLoop.main.add(t, forMode: .common)
             accessRetryTimer = t
         }
@@ -123,8 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastTickSeconds = CACurrentMediaTime()
             caret.activeTracking = true
             let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
-                self?.onFrameTick()
+                autoreleasepool {
+                    self?.onFrameTick()
+                }
             }
+            t.tolerance = 0.001
             RunLoop.main.add(t, forMode: .common)
             frameTimer = t
         }
@@ -254,8 +258,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 exitCallback: { [weak self] in self?.exitApp() },
                 liveWpmProvider: { [weak self] in self?.lastLiveWpm ?? 0 },
                 onClosed: { [weak self] in
-                    // Release Settings UI completely on close for minimal idle RAM
+                    // Release Settings UI, GPU CoreImage preview cache, and system font list for minimal idle RAM
                     self?.settingsController = nil
+                    PillRenderer.releasePreviewResources()
+                    FontLibrary.clearSystemFontCache()
                 }
             )
         }

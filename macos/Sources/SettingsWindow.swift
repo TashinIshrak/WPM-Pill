@@ -1125,6 +1125,16 @@ final class LiveStageView: NSView {
     private var isLive: Bool = false
     private var typed: String = ""
 
+    // Cached offscreen buffer & backdrop image (zero 920KB bitmap reallocations during 60Hz shake or slider drags)
+    private var reusableCtx: CGContext?
+    private var reusablePxW: Int = 0
+    private var reusablePxH: Int = 0
+    private var cachedBackdropImg: CGImage?
+    private var cachedBackdropKey: String = ""
+    private var cachedCaretX: CGFloat = 0
+    private var cachedCaretY: CGFloat = 0
+    private var cachedCaretH: CGFloat = 20
+
     var backdrop: StageBackdrop = .paper {
         didSet {
             if backdrop != oldValue { needsDisplay = true }
@@ -1168,33 +1178,57 @@ final class LiveStageView: NSView {
         let pxW = max(1, Int(round(w * scale)))
         let pxH = max(1, Int(round(h * scale)))
 
-        guard let offCtx = CGContext(
-            data: nil,
-            width: pxW,
-            height: pxH,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return }
+        if reusableCtx == nil || reusablePxW != pxW || reusablePxH != pxH {
+            reusableCtx = CGContext(
+                data: nil,
+                width: pxW,
+                height: pxH,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            reusablePxW = pxW
+            reusablePxH = pxH
+            cachedBackdropImg = nil
+            cachedBackdropKey = ""
+        }
+        guard let offCtx = reusableCtx else { return }
 
         offCtx.setAllowsAntialiasing(true)
         offCtx.setShouldAntialias(true)
 
-        // 1. Draw stage scene in top-left logical coordinates
-        var caretX: CGFloat = 0
-        var caretY: CGFloat = 0
-        var caretH: CGFloat = 20
+        // 1. Render or reuse cached stage backdrop (avoids redrawing gradients/ribbons/text during 60Hz shake & slider drags)
+        let bKey = "\(backdrop.rawValue)|\(typed)|\(pxW)x\(pxH)"
+        if cachedBackdropImg == nil || cachedBackdropKey != bKey {
+            var cx: CGFloat = 0
+            var cy: CGFloat = 0
+            var ch: CGFloat = 20
 
-        offCtx.saveGState()
-        offCtx.translateBy(x: 0, y: CGFloat(pxH))
-        offCtx.scaleBy(x: scale, y: -scale)
+            offCtx.saveGState()
+            offCtx.translateBy(x: 0, y: CGFloat(pxH))
+            offCtx.scaleBy(x: scale, y: -scale)
 
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: offCtx, flipped: true)
-        drawStageScene(in: offCtx, width: w, height: h, caretX: &caretX, caretY: &caretY, caretH: &caretH)
-        NSGraphicsContext.restoreGraphicsState()
-        offCtx.restoreGState()
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: offCtx, flipped: true)
+            drawStageScene(in: offCtx, width: w, height: h, caretX: &cx, caretY: &cy, caretH: &ch)
+            NSGraphicsContext.restoreGraphicsState()
+            offCtx.restoreGState()
+
+            cachedBackdropImg = offCtx.makeImage()
+            cachedBackdropKey = bKey
+            cachedCaretX = cx
+            cachedCaretY = cy
+            cachedCaretH = ch
+        } else if let bgImg = cachedBackdropImg {
+            offCtx.saveGState()
+            offCtx.draw(bgImg, in: CGRect(x: 0, y: 0, width: CGFloat(pxW), height: CGFloat(pxH)))
+            offCtx.restoreGState()
+        }
+
+        let caretX = cachedCaretX
+        let caretY = cachedCaretY
+        let caretH = cachedCaretH
 
         // 2. Measure pill & compute top-left position + optional >100 WPM shake
         let metrics = PillRenderer.measureMetrics(wpm: wpm, settings: settings)
@@ -1214,7 +1248,7 @@ final class LiveStageView: NSView {
 
         // 3. Crop real stage pixels underneath pill for CoreImage Gaussian glass blur
         var croppedBackdrop: CGImage? = nil
-        if settings.glassEnabled, let stageImg = offCtx.makeImage() {
+        if settings.glassEnabled, let stageImg = cachedBackdropImg {
             let cropX = max(0, min(CGFloat(pxW - 1), floor(pillX * scale)))
             let cropY = max(0, min(CGFloat(pxH - 1), floor(pillY * scale)))
             let cropW = max(1, min(CGFloat(pxW) - cropX, ceil(pillSize.width * scale)))

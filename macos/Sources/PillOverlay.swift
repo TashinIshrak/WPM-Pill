@@ -2,8 +2,11 @@ import Cocoa
 import QuartzCore
 
 /// Non-activating, click-through, always-on-top floating NSPanel showing only the live WPM pill.
-/// Features real macOS NSVisualEffectView behind-window glassmorphism, 120Hz critically damped
-/// spring motion, smooth opacity fade, and optional >100 WPM high-speed shake animation.
+/// Performance-optimized matching Windows WPMPill:
+/// - O(1) WindowServer IPC elision: skips setFrame/alphaValue when unchanged
+/// - Fast setFrameOrigin() path when only (x, y) moves (avoids full AppKit relayout)
+/// - Cached glass maskImage (regenerated only when pill size or corner radius changes)
+/// - Cached screen visibleFrame (avoids allocating NSScreen.screens 120x/sec)
 final class PillOverlay {
     private let panel: NSPanel
     private let rootView: NSView
@@ -21,6 +24,18 @@ final class PillOverlay {
 
     private var renderedWpm = -1
     private var renderedVisualVersion = -1
+    private var lastMaskSize: CGSize = .zero
+    private var lastMaskRadius: CGFloat = -1
+
+    // WindowServer dirty-diff state (zero redundant IPC while lingering stationary)
+    private var lastPushedFrame: NSRect = .zero
+    private var lastPushedAlphaByte: Int = -1
+
+    // Cached screen bounds to avoid NSScreen.screens allocations at 120Hz
+    private var cachedScreenFrame: NSRect = .zero
+    private var cachedVisibleFrame: NSRect = .zero
+    private var screenObserver: NSObjectProtocol?
+
     private var currentMetrics = PillMetrics(
         logicalSize: CGSize(width: 44, height: 26),
         shadowPad: 7,
@@ -66,6 +81,21 @@ final class PillOverlay {
         rootView.addSubview(glassView)
         rootView.addSubview(pillView)
         panel.contentView = rootView
+
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.cachedScreenFrame = .zero
+            self?.cachedVisibleFrame = .zero
+        }
+    }
+
+    deinit {
+        if let obs = screenObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
     }
 
     func hideImmediately() {
@@ -75,6 +105,8 @@ final class PillOverlay {
         velX = 0; velY = 0
         opacity = 0
         shakeEnvelope = 0
+        lastPushedFrame = .zero
+        lastPushedAlphaByte = -1
     }
 
     func updateState(
@@ -152,11 +184,28 @@ final class PillOverlay {
         let pad = currentMetrics.shadowPad
         let winX = round(curX + shakeDx) - Double(pad)
         let winY = round(curY + shakeDy) - Double(pad)
-        let winW = currentMetrics.logicalSize.width + pad * 2.0
-        let winH = currentMetrics.logicalSize.height + pad * 2.0
+        let winW = Double(currentMetrics.logicalSize.width + pad * 2.0)
+        let winH = Double(currentMetrics.logicalSize.height + pad * 2.0)
 
-        panel.alphaValue = CGFloat(opacity)
-        panel.setFrame(NSRect(x: winX, y: winY, width: Double(winW), height: Double(winH)), display: false)
+        let newFrame = NSRect(x: winX, y: winY, width: winW, height: winH)
+        let alphaByte = max(0, min(255, Int(round(opacity * 255.0))))
+
+        // O(1) dirty-diff WindowServer elision: skip IPC completely when stationary
+        if alphaByte != lastPushedAlphaByte {
+            panel.alphaValue = CGFloat(alphaByte) / 255.0
+            lastPushedAlphaByte = alphaByte
+        }
+
+        if newFrame != lastPushedFrame {
+            if isShown && newFrame.size == lastPushedFrame.size {
+                // Fast move-only path: skips subview layout/resize overhead
+                panel.setFrameOrigin(newFrame.origin)
+            } else {
+                panel.setFrame(newFrame, display: false)
+            }
+            lastPushedFrame = newFrame
+        }
+
         if !isShown {
             panel.orderFrontRegardless()
             isShown = true
@@ -168,23 +217,35 @@ final class PillOverlay {
         let pillSize = currentMetrics.logicalSize
         let totalSize = NSSize(width: pillSize.width + pad * 2.0, height: pillSize.height + pad * 2.0)
 
-        rootView.frame = NSRect(origin: .zero, size: totalSize)
-        pillView.frame = rootView.bounds
+        if rootView.frame.size != totalSize {
+            rootView.frame = NSRect(origin: .zero, size: totalSize)
+            pillView.frame = rootView.bounds
+        }
 
         if settings.glassEnabled {
             glassView.isHidden = false
-            glassView.frame = NSRect(x: pad, y: pad, width: pillSize.width, height: pillSize.height)
-            // Select macOS material depth matching user's blur radius & tint
+            let newGlassFrame = NSRect(x: pad, y: pad, width: pillSize.width, height: pillSize.height)
+            if glassView.frame != newGlassFrame {
+                glassView.frame = newGlassFrame
+            }
+            let desiredMat: NSVisualEffectView.Material
             if settings.glassBlurRadius <= 8 {
-                glassView.material = .popover
+                desiredMat = .popover
             } else if settings.glassBlurRadius <= 15 {
-                glassView.material = .hudWindow
+                desiredMat = .hudWindow
             } else {
-                glassView.material = .fullScreenUI
+                desiredMat = .fullScreenUI
+            }
+            if glassView.material != desiredMat {
+                glassView.material = desiredMat
             }
             let maxR = min(pillSize.width, pillSize.height) * 0.5
             let rad = max(0.0, min(CGFloat(settings.cornerRadius), maxR))
-            glassView.maskImage = PillRenderer.createGlassMaskImage(size: pillSize, radius: rad)
+            if lastMaskSize != pillSize || abs(lastMaskRadius - rad) > 0.25 {
+                glassView.maskImage = PillRenderer.createGlassMaskImage(size: pillSize, radius: rad)
+                lastMaskSize = pillSize
+                lastMaskRadius = rad
+            }
         } else {
             glassView.isHidden = true
         }
@@ -198,7 +259,6 @@ final class PillOverlay {
         renderedVisualVersion = settings.visualVersion
     }
 
-    /// Computes bottom-left Cocoa origin of the pill body beside the caret rect, clamped to current NSScreen visibleFrame.
     private func computeTargetOrigin(caret: NSRect, settings: AppSettings) -> NSPoint {
         let gapX = CGFloat(settings.offsetX)
         let gapY = CGFloat(settings.offsetY)
@@ -208,7 +268,6 @@ final class PillOverlay {
         var x: CGFloat
         var y: CGFloat
 
-        // Note: Cocoa Y grows UPWARD, so user's positive OffsetY ("downward") subtracts from Cocoa Y
         switch settings.position {
         case .aboveRight:
             x = caret.maxX + gapX
@@ -230,8 +289,7 @@ final class PillOverlay {
             y = caret.midY - ph * 0.5 - gapY
         }
 
-        let screen = screenContaining(point: NSPoint(x: caret.midX, y: caret.midY)) ?? NSScreen.main
-        if let bounds = screen?.visibleFrame {
+        if let bounds = visibleFrameContaining(point: NSPoint(x: caret.midX, y: caret.midY)) {
             let margin: CGFloat = 6.0
             if x + pw > bounds.maxX - margin { x = caret.minX - pw - abs(gapX) }
             if x < bounds.minX + margin { x = bounds.minX + margin }
@@ -245,11 +303,21 @@ final class PillOverlay {
         return NSPoint(x: x, y: y)
     }
 
-    private func screenContaining(point: NSPoint) -> NSScreen? {
-        for s in NSScreen.screens where s.frame.contains(point) {
-            return s
+    private func visibleFrameContaining(point: NSPoint) -> NSRect? {
+        if !cachedScreenFrame.isEmpty && cachedScreenFrame.contains(point) {
+            return cachedVisibleFrame
         }
-        return NSScreen.main
+        for s in NSScreen.screens where s.frame.contains(point) {
+            cachedScreenFrame = s.frame
+            cachedVisibleFrame = s.visibleFrame
+            return cachedVisibleFrame
+        }
+        if let m = NSScreen.main {
+            cachedScreenFrame = m.frame
+            cachedVisibleFrame = m.visibleFrame
+            return cachedVisibleFrame
+        }
+        return nil
     }
 
     private final class PillDrawView: NSView {
