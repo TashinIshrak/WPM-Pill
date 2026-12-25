@@ -1,16 +1,16 @@
 <div align="center">
-  <img src="assets/hero-banner.svg" alt="WPMPill — Live WPM Typing Speed Overlay for Windows, macOS, and Android by TashinsMotion" width="920" />
+  <img src="assets/hero-banner.svg" alt="WPMPill — Live WPM Typing Speed Overlay for Windows, macOS, Linux, and Android by TashinsMotion" width="920" />
 </div>
 
-<h1 align="center">WPMPill — Live WPM Typing Speed Overlay for Windows, macOS &amp; Android</h1>
+<h1 align="center">WPMPill — Live WPM Typing Speed Overlay for Windows, macOS, Linux &amp; Android</h1>
 
 <p align="center">
-  <strong>A free, lightweight live WPM app that displays your real-time typing speed in a minimalist floating pill right beside your typing cursor — across every app on Windows, macOS &amp; Android.</strong>
+  <strong>A free, lightweight native live WPM app that displays your real-time typing speed in a minimalist floating pill right beside your typing cursor — across every app on Windows, macOS, Linux &amp; Android.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest"><img src="https://img.shields.io/github/v/release/TashinIshrak/WPM-Pill?style=flat-square&color=E2A44D&labelColor=19191B&label=Release" alt="Latest Release" /></a>
-  <a href="#download"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Android-EDEDED?style=flat-square&labelColor=19191B" alt="Windows, macOS, and Android" /></a>
+  <a href="#download"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-EDEDED?style=flat-square&labelColor=19191B" alt="Windows, macOS, Linux, and Android" /></a>
   <a href="#privacy--performance-engineering"><img src="https://img.shields.io/badge/Idle%20CPU-0%25-4CC38A?style=flat-square&labelColor=19191B" alt="0% Idle CPU" /></a>
   <a href="#privacy--performance-engineering"><img src="https://img.shields.io/badge/Privacy-Zero%20Keylogging-4CC38A?style=flat-square&labelColor=19191B" alt="Zero Keylogging" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-A1A1A6?style=flat-square&labelColor=19191B" alt="MIT License" /></a>
@@ -21,17 +21,25 @@
 <h2 id="download" align="center">Download WPMPill</h2>
 
 <p align="center">
-  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe"><img src="assets/download-windows.svg" alt="Download WPMPill Live WPM Software for Windows" width="248" height="56" /></a>&nbsp;&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg"><img src="assets/download-mac.svg" alt="Download WPMPill Live WPM App for macOS (Apple Silicon and Intel)" width="248" height="56" /></a>&nbsp;&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk"><img src="assets/download-android.svg" alt="Download WPMPill Live WPM App for Android (Signed APK)" width="248" height="56" /></a>
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe"><img src="assets/download-windows.svg" alt="Download WPMPill Live WPM Software for Windows" width="248" height="56" /></a>&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg"><img src="assets/download-mac.svg" alt="Download WPMPill Live WPM App for macOS (Apple Silicon and Intel)" width="248" height="56" /></a><br />
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb"><img src="assets/download-linux.svg" alt="Download WPMPill Live WPM App for Linux (.deb)" width="248" height="56" /></a>&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk"><img src="assets/download-android.svg" alt="Download WPMPill Live WPM App for Android (Signed APK)" width="248" height="56" /></a>
 </p>
 
 <p align="center">
   <sub>
     <strong>Windows:</strong> Portable <code>.exe</code> (Win 10/11) &nbsp;·&nbsp;
-    <strong>macOS:</strong> Universal <code>.dmg</code> (Apple Silicon &amp; Intel, macOS 12+) &nbsp;·&nbsp;
+    <strong>macOS:</strong> Universal <code>.dmg</code> (Apple Silicon &amp; Intel, macOS 12+)<br />
+    <strong>Linux:</strong> Native <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb"><code>.deb</code></a> &amp; portable <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz"><code>.tar.gz</code></a> (Ubuntu, Debian, Fedora, Arch) &nbsp;·&nbsp;
     <strong>Android:</strong> Native Kotlin <code>.apk</code> (Android 8+)<br />
-    <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest">All releases, ZIP archives &amp; SHA-256 checksums →</a>
+    <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest">All releases, portable archives &amp; SHA-256 checksums →</a>
   </sub>
 </p>
+
+<br />
+
+<div align="center">
+  <img src="assets/devices-showcase.svg" alt="WPMPill running natively on Windows PC, macOS MacBook, Linux workstation, and Android mobile" width="920" />
+</div>
 
 <br />
 
@@ -43,28 +51,28 @@
 
 ## Why WPMPill?
 
-Most typing speed trackers force you into a browser test or clutter your screen with bulky dashboard widgets. **WPMPill** is a native **live WPM counter** built for real work across desktop and mobile — writing, coding, chatting, and note-taking.
+Most typing speed trackers force you into a browser test or clutter your screen with bulky dashboard widgets. **WPMPill** is a native **live WPM counter** built for real work across desktop and mobile — writing, coding, terminal sessions, chatting, and note-taking.
 
-- **Cursor-Anchored Minimalism** — Shows *only* your live words-per-minute integer in a tiny pill gliding smoothly beside your text cursor (or active phone input box) at **120 Hz** using a critically damped spring — zero labels, zero clutter, never steals focus.
+- **Cursor-Anchored Minimalism** — Shows *only* your live words-per-minute integer in a tiny pill gliding smoothly beside your text cursor at **120 Hz** using a critically damped spring — zero labels, zero clutter, never steals focus.
 - **Live Frosted Glassmorphism & Full Visual Control** — Separated **Solid** and **Glass** presets with genuine behind-the-pill blur, custom hex colors, dynamic Slow / Normal / Fast speed tinting, corner radius slider (square to full capsule), bundled **DM Sans**, and searchable system fonts.
 - **Privacy-First by Design** — WPMPill **never logs, stores, or transmits what you type**. It reads only keystroke timing intervals and word/sentence boundaries in memory, and automatically hides inside password fields.
-- **Engineered for `0%` Idle CPU** — Built natively in C# (Win32/UIA3) on Windows, Swift (AppKit/CoreText/AX) on macOS, and Kotlin (Views/Canvas/Choreographer) on Android with O(1) ring buffers, zero per-frame allocations, and automatic idle timer shutdown.
+- **Engineered for `0%` Idle CPU** — Built natively in C# (Win32/UIA3) on Windows, Swift (AppKit/CoreText/AX) on macOS, C++17 (GTK3/Cairo/XInput2/AT-SPI2) on Linux, and Kotlin (Canvas/Choreographer/Accessibility) on Android with O(1) ring buffers, zero per-frame allocations, and automatic idle timer shutdown.
 
 ---
 
 ## Platform Parity & Specifications
 
-All three native apps share identical defaults, presets, physics, measurement formulas, and Graphite + Warm Brass craft:
+All four native apps share identical defaults, presets, physics, measurement formulas, and Graphite + Warm Brass craft:
 
-| Specification | Windows (`WPMPill.exe`) | macOS (`WPMPill.app` / `.dmg`) | Android (`WPMPill-Android.apk`) |
-| :--- | :--- | :--- | :--- |
-| **Supported OS** | Windows 10 & 11 (x64 / x86) | macOS 12+ (Universal `arm64` + `x86_64`) | Android 8.0+ (API 26–35) |
-| **Native Stack** | C# / Win32 / GDI+ / UIA3 & MSAA | Swift 5 / AppKit / CoreText / AX | Kotlin / Canvas / Choreographer / Accessibility |
-| **Live Glassmorphism** | `WDA_EXCLUDEFROMCAPTURE` + 3-pass blur | Native `NSVisualEffectView` blur | Native Android 12+ `blurBehindRadius` |
-| **Motion Engine** | 120 Hz critically damped 2D spring | 120 Hz critically damped 2D spring | VSync 60/90/120 Hz critically damped spring |
-| **Idle Resource Usage** | `0.00%` CPU · ~2.4–3.8 MB RAM | `0.00%` CPU · UI & GPU cache freed | `0.00%` CPU · Choreographer stops when hidden |
-| **Bundled Typography** | Embedded **DM Sans** + system fonts | Bundled **DM Sans** + system fonts | Bundled **DM Sans** + `/system/fonts` |
-| **External Bloat** | Zero (no Electron / no runtime install) | Zero (no third-party frameworks) | Zero (no Flutter / React Native / Compose bloat) |
+| Specification | Windows (`WPMPill.exe`) | macOS (`WPMPill-macOS.dmg`) | Linux (`WPMPill-Linux.deb`) | Android (`WPMPill-Android.apk`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Supported OS** | Windows 10 & 11 (x64 / x86) | macOS 12+ (`arm64` + `x86_64`) | Ubuntu, Debian, Fedora, Arch (x64) | Android 8.0+ (API 26–35) |
+| **Native Stack** | C# / Win32 / GDI+ / UIA3 | Swift 5 / AppKit / CoreText / AX | C++17 / GTK3 / Cairo / XInput2 / AT-SPI2 | Kotlin / Canvas / Choreographer |
+| **Glassmorphism** | `WDA_EXCLUDEFROMCAPTURE` + 3-pass blur | Native `NSVisualEffectView` | Compositor blur hint + 3-pass stage blur | GPU translucent frost + specular rim |
+| **Motion Engine** | 120 Hz critically damped spring | 120 Hz critically damped spring | 120 Hz critically damped spring | 120 Hz GPU-translated spring |
+| **Idle Resource Usage** | `0.00%` CPU · ~2.4–3.8 MB RAM | `0.00%` CPU · UI & GPU freed | `0.00%` CPU · event-driven `poll()` | `0.00%` CPU · Choreographer stops |
+| **Typography** | Bundled **DM Sans** + system fonts | Bundled **DM Sans** + system fonts | Bundled **DM Sans** + Fontconfig fonts | Bundled **DM Sans** + `/system/fonts` |
+| **External Bloat** | Zero (no Electron / runtime) | Zero (no third-party frameworks) | Zero (system GTK3 only) | Zero (no Flutter / React Native) |
 
 ---
 
@@ -79,7 +87,7 @@ Open Settings at any time to preview every change live on an interactive typing 
 - **Dynamic Speed Tinting** *(enabled by default)*: Color either the digits or pill background across customizable **Slow** (`< 40 WPM`), **Normal**, and **Fast** (`≥ 120 WPM`) thresholds.
 
 ### 2. Frosted Glassmorphism
-- Real behind-the-pill blur with tunable **Blur radius** (`2–24 px`), **Tint opacity** (`5–85%`), **Vibrancy** (`100–180%`), and **Specular top edge** (`0–100%`).
+- Behind-the-pill frosted blur with tunable **Blur radius** (`2–24 px`), **Tint opacity** (`5–85%`), **Vibrancy** (`100–180%`), and **Specular top edge** (`0–100%`).
 
 ### 3. Shape & Typography
 - **Corner radius** slider (`0 px` sharp square → full capsule pill), **Horizontal padding**, **Vertical padding**, **Minimum width**, and **Minimum height**.
@@ -95,8 +103,8 @@ Open Settings at any time to preview every change live on an interactive typing 
 - Optional **High-speed shake animation** when your live typing speed climbs above a configurable WPM threshold (e.g. `> 100 WPM`).
 
 ### 5. Cursor Placement & App Behavior
-- **Windows & macOS**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.
-- **Android**: 3 smart mobile placement modes (**Follow caret** tracking your live typing cursor letter-by-letter via Android's `EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY` with smart edge-lift, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz VSync follow smoothness, and a **Quick Settings Tile** for one-tap Pause/Resume.
+- **Windows, macOS & Linux**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.
+- **Android**: 3 smart mobile placement modes (**Follow caret** tracking your live typing cursor letter-by-letter via Android's `EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY` with smart edge-lift, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz GPU-accelerated spring motion, and a **Quick Settings Tile** for one-tap Pause/Resume.
 
 ---
 
@@ -114,6 +122,18 @@ Open Settings at any time to preview every change live on an interactive typing 
 
 > **macOS first-launch tip:** Because WPMPill is an open-source ad-hoc signed app (not Apple-notarized yet), if macOS Gatekeeper warns on first open, right-click `WPMPill.app` → **Open**, or allow it once under `System Settings → Privacy & Security → Open Anyway`.
 
+### Linux (Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch)
+- **Ubuntu / Debian / Mint / Pop!_OS (`.deb`)**:
+  ```bash
+  sudo apt install ./WPMPill-Linux.deb
+  wpmpill
+  ```
+- **Fedora / Arch / openSUSE / Portable (`.tar.gz`)**:
+  Download **[`WPMPill-Linux.tar.gz`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz)**, extract it, and run `./install.sh` (installs to `~/.local/bin/wpmpill` and adds an application launcher entry).
+- Close the Settings window anytime — WPMPill stays silently active in the background at `0%` idle CPU. Launching `wpmpill` again brings Settings back immediately.
+
+> **Linux caret tracking note:** WPMPill uses **XInput2** (no root required) + **AT-SPI2** for live caret coordinates and password-field detection across GTK, Firefox, Chrome/VS Code/Electron, LibreOffice, and Qt apps. On Wayland or Chromium-based apps, enabling desktop accessibility (`gsettings set org.gnome.desktop.interface toolkit-accessibility true`) gives exact character-level caret tracking.
+
 ### Android (Works with Gboard, Samsung Keyboard, SwiftKey & Any Keyboard)
 1. Download **[`WPMPill-Android.apk`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk)** on your phone and tap to install (enable *Install unknown apps* if prompted).
 2. Open **WPMPill** and tap the guided setup rows:
@@ -128,8 +148,8 @@ Open Settings at any time to preview every change live on an interactive typing 
 ## Privacy & Performance Engineering
 
 - **Zero Keylogging**: Key events are converted immediately into monotonic timestamps inside fixed-size O(1) circular ring buffers (`512` characters / `128` words). No typed text is ever recorded, cached to disk, or sent over any network — WPMPill makes zero network requests and requests zero internet permissions on Android.
-- **Automatic Password Protection**: Detects secure input controls (`UIA IsPassword` on Windows, `AXSecureTextField` on macOS, `AccessibilityNodeInfo.isPassword` + password `inputType` on Android) and hides the pill automatically when typing passwords.
-- **True `0.00%` Idle CPU**: Animation loops (`Timer` / `Choreographer`) and caret trackers shut down completely the instant the pill fades out, waking only on real typing activity.
+- **Automatic Password Protection**: Detects secure input controls (`UIA IsPassword` on Windows, `AXSecureTextField` on macOS, `ATSPI_ROLE_PASSWORD_TEXT` on Linux, `AccessibilityNodeInfo.isPassword` + password `inputType` on Android) and hides the pill automatically when typing passwords.
+- **True `0.00%` Idle CPU**: Animation loops (`Timer` / `Choreographer` / `g_timeout_add`) and caret trackers shut down completely the instant the pill fades out, waking only on real typing activity.
 
 ---
 
@@ -144,6 +164,12 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```bash
 bash macos/build.sh            # Universal Apple Silicon + Intel build
 bash macos/build.sh --native   # Faster host-architecture build
+```
+
+### Linux (Requires GTK3, X11/XI2, AT-SPI2 & Fontconfig dev headers)
+```bash
+sudo apt-get install build-essential pkg-config libgtk-3-dev libx11-dev libxi-dev libatspi2.0-dev libfontconfig1-dev
+bash linux/build.sh
 ```
 
 ### Android (Requires JDK 17, Android SDK 35 & Gradle 8.11+)
@@ -163,12 +189,17 @@ WPM-Pill/
 │   ├── Info.plist              # macOS app bundle metadata
 │   ├── build.sh                # Universal arm64 + x86_64 WPMPill.app compiler & icon generator
 │   └── deploy.sh               # main-only macOS .dmg / .zip / SHA-256 packager
+├── linux/
+│   ├── src/                    # Linux native C++17 source (GTK3, Cairo, Pango, XInput2, AT-SPI2)
+│   ├── build.sh                # Native Linux ELF binary compiler & DM Sans bundler
+│   ├── deploy.sh               # main-only Linux .deb / .tar.gz / SHA-256 packager
+│   └── install.sh              # Portable user-space installer for Fedora / Arch / any distro
 ├── android/
-│   ├── app/src/main/java/.../  # Android native Kotlin source (Canvas, Choreographer, Accessibility)
+│   ├── app/src/main/java/.../  # Android native Kotlin source (GPU Overlay, Choreographer, Accessibility)
 │   ├── build.sh                # Signed Android release APK compiler
 │   └── deploy.sh               # main-only Android APK / SHA-256 packager
-├── assets/                     # Bundled DM Sans fonts, hero banner, preview & download button SVGs
-├── .github/workflows/          # Automated Windows + macOS + Android release & CI workflows
+├── assets/                     # Bundled DM Sans fonts, hero, 4-device showcase, preview & download SVGs
+├── .github/workflows/          # Automated Windows + macOS + Linux + Android release & CI workflows
 ├── build.ps1                   # Windows zero-dependency native compiler script
 ├── deploy.ps1                  # main-only Windows release packager
 ├── CHANGELOG.md                # Release history
@@ -189,7 +220,7 @@ No. WPMPill is strictly offline (on Android it does not even declare an <code>IN
 <details>
 <summary><strong>Which apps does the live WPM overlay work in?</strong></summary>
 <br />
-WPMPill works system-wide across browsers, code editors, writing apps, and messaging apps on Windows, macOS, and Android (including WhatsApp, Instagram, Discord, Chrome, Notes, VS Code, Notion, and Word) — with any Android keyboard such as Gboard, Samsung Keyboard, or SwiftKey.
+WPMPill works system-wide across browsers, code editors, terminals, writing apps, and messaging apps on Windows, macOS, Linux, and Android (including WhatsApp, Instagram, Discord, Chrome, Firefox, Notes, VS Code, Notion, Vim, and Word) — with any Android keyboard such as Gboard, Samsung Keyboard, or SwiftKey.
 </details>
 
 <details>
@@ -199,7 +230,7 @@ By default, WPMPill measures rolling character speed over a 5-second window usin
 </details>
 
 <details>
-<summary><strong>Does WPMPill drain battery or slow down my PC, Mac, or phone?</strong></summary>
+<summary><strong>Does WPMPill drain battery or slow down my PC, Mac, Linux machine, or phone?</strong></summary>
 <br />
 No. When you stop typing and the pill fades out, WPMPill shuts down its 120 Hz animation loop and background caret tracking completely — using <code>0.00%</code> idle CPU until your next keystroke.
 </details>
@@ -207,7 +238,7 @@ No. When you stop typing and the pill fades out, WPMPill shuts down its 120 Hz a
 <details>
 <summary><strong>Why is there no iOS floating overlay version?</strong></summary>
 <br />
-Apple's iOS sandbox strictly prevents third-party apps from drawing floating overlays over other apps or reading keystrokes globally across apps. WPMPill focuses on platforms that allow genuine system-wide floating pills without forcing you to abandon your favorite keyboard: Windows, macOS, and Android.
+Apple's iOS sandbox strictly prevents third-party apps from drawing floating overlays over other apps or reading keystrokes globally across apps. WPMPill focuses on platforms that allow genuine system-wide floating pills without forcing you to abandon your favorite keyboard: Windows, macOS, Linux, and Android.
 </details>
 
 ---

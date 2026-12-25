@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WPMPill
+GenericName=Live Typing Speed Overlay
+Comment=Show live typing speed (WPM) in a floating pill beside your cursor
+Exec=wpmpill
+Icon=wpmpill
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=wpm;typing;speed;cursor;overlay;pill;
+StartupNotify=false

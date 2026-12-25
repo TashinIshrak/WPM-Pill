@@ -1,0 +1,251 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="368" viewBox="0 0 920 368" fill="none" role="img" aria-label="WPMPill running natively on Windows PC, macOS MacBook, Linux desktop, and Android mobile">
+  <defs>
+    <clipPath id="win-screen">
+      <rect x="30" y="84" width="212" height="160" rx="5"/>
+    </clipPath>
+    <clipPath id="mac-screen">
+      <rect x="284" y="136" width="198" height="146" rx="5"/>
+    </clipPath>
+    <clipPath id="mac-glass-pill">
+      <rect x="399" y="200" width="44" height="22" rx="11"/>
+    </clipPath>
+    <clipPath id="lin-screen">
+      <rect x="526" y="84" width="204" height="160" rx="5"/>
+    </clipPath>
+    <clipPath id="and-screen">
+      <rect x="766" y="76" width="124" height="218" rx="14"/>
+    </clipPath>
+    <filter id="soft-pill" x="-30%" y="-40%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="3" flood-color="#000000" flood-opacity="0.34"/>
+    </filter>
+    <filter id="mac-frost" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <linearGradient id="mac-paper-grad" x1="284" y1="136" x2="482" y2="282" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F4ED"/>
+      <stop offset="100%" stop-color="#EDE7DB"/>
+    </linearGradient>
+    <linearGradient id="bezel-step" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#27272B"/>
+      <stop offset="100%" stop-color="#1C1C1F"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer neutral graphite frame -->
+  <rect x="0.5" y="0.5" width="919" height="367" rx="16" fill="#141415" stroke="#EDEDED" stroke-opacity="0.08"/>
+
+  <!-- Quiet header bar -->
+  <text x="24" y="34" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500">Native across desktop and mobile</text>
+  <text x="896" y="34" text-anchor="end" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11" font-weight="400">Windows · macOS · Linux · Android</text>
+  <line x1="24" y1="50" x2="896" y2="50" stroke="#EDEDED" stroke-opacity="0.06"/>
+
+  <!-- Subtle shared desk horizon line at y=299 -->
+  <line x1="24" y1="299.5" x2="896" y2="299.5" stroke="#EDEDED" stroke-opacity="0.05"/>
+
+  <!-- ====================================================================== -->
+  <!-- 1. PC (WINDOWS) MONITOR (x=24..248, center=136, base at y=299)         -->
+  <!-- ====================================================================== -->
+  <g>
+    <rect x="122" y="250" width="28" height="42" fill="#202024"/>
+    <rect x="92" y="291" width="88" height="8" rx="4" fill="#2A2A2F" stroke="#EDEDED" stroke-opacity="0.08"/>
+
+    <rect x="24" y="78" width="224" height="174" rx="10" fill="url(#bezel-step)" stroke="#EDEDED" stroke-opacity="0.12"/>
+
+    <g clip-path="url(#win-screen)">
+      <rect x="30" y="84" width="212" height="160" fill="#18181B"/>
+      <rect x="30" y="84" width="26" height="140" fill="#121214"/>
+      <line x1="56" y1="84" x2="56" y2="224" stroke="#EDEDED" stroke-opacity="0.06"/>
+      <rect x="56" y="142" width="186" height="26" fill="#EDEDED" fill-opacity="0.03"/>
+
+      <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="9.5" text-anchor="end">
+        <text x="49" y="132" fill="#52525A">18</text>
+        <text x="49" y="159" fill="#E2A44D">19</text>
+        <text x="49" y="186" fill="#52525A">20</text>
+      </g>
+
+      <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="10">
+        <text x="64" y="132" fill="#6E6E76">// 120Hz spring</text>
+        <text x="64" y="159" fill="#EDEDED">rate = chars / 5;</text>
+        <text x="64" y="186" fill="#6E6E76">return cap(wpm);</text>
+      </g>
+
+      <rect x="169" y="147" width="1.8" height="16" rx="0.9" fill="#E2A44D"/>
+
+      <g transform="translate(181, 144)" filter="url(#soft-pill)">
+        <rect x="0" y="0" width="44" height="22" rx="11" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.72" stroke-width="1"/>
+        <text x="22" y="14.8" text-anchor="middle" fill="#4CC38A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">124</text>
+      </g>
+
+      <rect x="30" y="224" width="212" height="20" fill="#111113"/>
+      <line x1="30" y1="224" x2="242" y2="224" stroke="#EDEDED" stroke-opacity="0.07"/>
+      <g fill="#A1A1A6">
+        <rect x="122" y="230" width="3.5" height="3.5" rx="0.5"/>
+        <rect x="126.5" y="230" width="3.5" height="3.5" rx="0.5"/>
+        <rect x="122" y="234.5" width="3.5" height="3.5" rx="0.5"/>
+        <rect x="126.5" y="234.5" width="3.5" height="3.5" rx="0.5"/>
+      </g>
+      <rect x="136" y="231" width="8" height="6" rx="1.5" fill="#3A3A40"/>
+      <rect x="148" y="231" width="8" height="6" rx="1.5" fill="#E2A44D" fill-opacity="0.75"/>
+      <text x="234" y="237" text-anchor="end" fill="#6E6E76" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="8.5">11:24</text>
+    </g>
+    <rect x="30.5" y="84.5" width="211" height="159" rx="5" stroke="#EDEDED" stroke-opacity="0.07"/>
+
+    <text x="136" y="328" text-anchor="middle" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">Windows</text>
+    <text x="136" y="346" text-anchor="middle" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="10.5">WPMPill.exe · Win32</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- 2. MAC (MACBOOK) LAPTOP (x=266..500, center=383, base resting y=299)   -->
+  <!-- ====================================================================== -->
+  <g>
+    <rect x="278" y="130" width="210" height="158" rx="10" fill="url(#bezel-step)" stroke="#EDEDED" stroke-opacity="0.14"/>
+
+    <g clip-path="url(#mac-screen)">
+      <rect x="284" y="136" width="198" height="146" fill="url(#mac-paper-grad)"/>
+      <polygon points="416,136 474,136 436,282 378,282" fill="#D8B37C" fill-opacity="0.28"/>
+
+      <rect x="284" y="136" width="198" height="15" fill="#1A1A1D" fill-opacity="0.88"/>
+      <path d="M369 136 H397 V144 C397 146 395.5 147 393.5 147 H372.5 C370.5 147 369 146 369 144 Z" fill="#0E0E10"/>
+      <text x="292" y="146.5" fill="#D4D4DA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="8" font-weight="500">Notes</text>
+      <rect x="462" y="141" width="12" height="5" rx="2.5" fill="#E2A44D"/>
+
+      <text x="298" y="171" fill="#8A8276" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9">Draft — Chapter 2</text>
+      <line x1="298" y1="178" x2="468" y2="178" stroke="#1F1B16" stroke-opacity="0.08"/>
+
+      <text x="298" y="199" fill="#4A4339" font-family="Georgia, 'Times New Roman', serif" font-size="11.5">Quiet tools stay</text>
+      <text x="298" y="216" fill="#1F1B16" font-family="Georgia, 'Times New Roman', serif" font-size="11.5">beside your pace</text>
+
+      <!-- Caret hugged closely after "pace" -->
+      <rect x="387" y="204" width="1.8" height="15" rx="0.9" fill="#1F1B16"/>
+
+      <!-- Real frosted glass pill clipped to exact pill bounds -->
+      <rect x="399" y="200" width="44" height="22" rx="11" fill="#000000" fill-opacity="0.18" filter="url(#soft-pill)"/>
+      <g clip-path="url(#mac-glass-pill)">
+        <g filter="url(#mac-frost)">
+          <rect x="284" y="136" width="198" height="146" fill="url(#mac-paper-grad)"/>
+          <polygon points="416,136 474,136 436,282 378,282" fill="#D2A25E" fill-opacity="0.58"/>
+        </g>
+        <rect x="399" y="200" width="44" height="22" fill="#1C1A18" fill-opacity="0.58"/>
+        <line x1="407" y1="201" x2="435" y2="201" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="0.9"/>
+      </g>
+      <rect x="399.5" y="200.5" width="43" height="21" rx="10.5" stroke="#FFFFFF" stroke-opacity="0.46" stroke-width="0.9"/>
+      <text x="421" y="214.8" text-anchor="middle" fill="#F8F8FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">94</text>
+    </g>
+    <rect x="284.5" y="136.5" width="197" height="145" rx="5" stroke="#1F1B16" stroke-opacity="0.12"/>
+
+    <!-- Aluminum MacBook deck seated squarely on shared y=299 desk horizon -->
+    <path d="M266 288 H500 C500 295 495 299 489 299 H277 C271 299 266 295 266 288 Z" fill="#2E2E33" stroke="#EDEDED" stroke-opacity="0.13"/>
+    <rect x="365" y="288" width="36" height="3.5" rx="1.75" fill="#1B1B1E"/>
+
+    <text x="383" y="328" text-anchor="middle" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">macOS</text>
+    <text x="383" y="346" text-anchor="middle" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="10.5">Universal · AppKit</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- 3. LINUX WORKSTATION MONITOR (x=520..736, center=628, base at y=299)   -->
+  <!-- ====================================================================== -->
+  <g>
+    <rect x="614" y="250" width="28" height="42" fill="#202024"/>
+    <rect x="584" y="291" width="88" height="8" rx="4" fill="#2A2A2F" stroke="#EDEDED" stroke-opacity="0.08"/>
+
+    <rect x="520" y="78" width="216" height="174" rx="10" fill="url(#bezel-step)" stroke="#EDEDED" stroke-opacity="0.12"/>
+
+    <g clip-path="url(#lin-screen)">
+      <rect x="526" y="84" width="204" height="160" fill="#151517"/>
+
+      <rect x="526" y="84" width="204" height="16" fill="#0F0F11"/>
+      <line x1="526" y1="100" x2="730" y2="100" stroke="#EDEDED" stroke-opacity="0.06"/>
+      <circle cx="536" cy="92" r="2.2" fill="#E2A44D"/>
+      <text x="628" y="95" text-anchor="middle" fill="#A1A1A6" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="8">Thu 11:24</text>
+      <rect x="708" y="89.5" width="12" height="5" rx="2.5" fill="#4CC38A" fill-opacity="0.80"/>
+
+      <rect x="536" y="110" width="184" height="122" rx="6" fill="#1B1B1E" stroke="#EDEDED" stroke-opacity="0.08"/>
+      <text x="546" y="125" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="8.5">bash — ~/notes.md</text>
+      <line x1="536" y1="132" x2="720" y2="132" stroke="#EDEDED" stroke-opacity="0.06"/>
+
+      <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="9.5">
+        <text x="546" y="150" fill="#6E6E76">$ wpmpill --live</text>
+        <text x="546" y="170" fill="#EDEDED">fast native ink</text>
+        <text x="546" y="190" fill="#6E6E76">0% idle · gtk3</text>
+      </g>
+
+      <!-- Caret hugged closely after "ink" -->
+      <rect x="634" y="159" width="1.8" height="14" rx="0.9" fill="#EDEDED"/>
+
+      <g transform="translate(646, 156)" filter="url(#soft-pill)">
+        <rect x="0" y="0" width="44" height="22" rx="11" fill="#12201A" stroke="#4CC38A" stroke-opacity="0.68" stroke-width="1"/>
+        <text x="22" y="14.8" text-anchor="middle" fill="#94E8B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">108</text>
+      </g>
+    </g>
+    <rect x="526.5" y="84.5" width="203" height="159" rx="5" stroke="#EDEDED" stroke-opacity="0.07"/>
+
+    <text x="628" y="328" text-anchor="middle" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">Linux</text>
+    <text x="628" y="346" text-anchor="middle" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="10.5">GTK3 · X11 / AT-SPI2</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- 4. MOBILE (ANDROID) PHONE (x=760..896, center=828, base at y=299)      -->
+  <!-- ====================================================================== -->
+  <g>
+    <rect x="760" y="70" width="136" height="229" rx="20" fill="url(#bezel-step)" stroke="#EDEDED" stroke-opacity="0.14"/>
+
+    <g clip-path="url(#and-screen)">
+      <rect x="766" y="76" width="124" height="218" fill="#151518"/>
+
+      <text x="776" y="90" fill="#A1A1A6" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="8">11:24</text>
+      <circle cx="828" cy="87" r="3" fill="#0B0B0D"/>
+      <rect x="866" y="84.5" width="14" height="5.5" rx="1.5" stroke="#A1A1A6" stroke-width="0.9"/>
+      <rect x="867.5" y="86" width="9" height="2.5" rx="0.6" fill="#A1A1A6"/>
+
+      <line x1="766" y1="100" x2="890" y2="100" stroke="#EDEDED" stroke-opacity="0.06"/>
+      <text x="776" y="114" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="500">Messages</text>
+
+      <rect x="776" y="124" width="76" height="20" rx="8" fill="#222226"/>
+      <rect x="784" y="132" width="52" height="3.5" rx="1.75" fill="#6E6E76"/>
+      <rect x="808" y="150" width="72" height="20" rx="8" fill="#2A241A" stroke="#E2A44D" stroke-opacity="0.24"/>
+      <rect x="816" y="158" width="48" height="3.5" rx="1.75" fill="#C9A26B"/>
+
+      <!-- Floating WPMPill gliding right above the live phone caret -->
+      <g transform="translate(838, 178)" filter="url(#soft-pill)">
+        <rect x="0" y="0" width="38" height="20" rx="10" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.78" stroke-width="1"/>
+        <text x="19" y="13.5" text-anchor="middle" fill="#F4C472" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">78</text>
+      </g>
+
+      <rect x="774" y="204" width="108" height="24" rx="12" fill="#1F1F23" stroke="#E2A44D" stroke-opacity="0.40"/>
+      <text x="784" y="219.5" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5">Smooth typing</text>
+      <rect x="850" y="210" width="1.6" height="12" rx="0.8" fill="#E2A44D"/>
+
+      <rect x="766" y="234" width="124" height="60" fill="#101012"/>
+      <line x1="766" y1="234" x2="890" y2="234" stroke="#EDEDED" stroke-opacity="0.06"/>
+      <g fill="#222226">
+        <rect x="771" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="783" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="795" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="807" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="819" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="831" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="843" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="855" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="867" y="240" width="10" height="12" rx="2.5"/>
+        <rect x="879" y="240" width="6" height="12" rx="2.5"/>
+        <rect x="776" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="788" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="800" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="812" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="824" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="836" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="848" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="860" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="872" y="256" width="10" height="12" rx="2.5"/>
+        <rect x="774" y="272" width="18" height="11" rx="3"/>
+        <rect x="796" y="272" width="64" height="11" rx="3"/>
+        <rect x="864" y="272" width="18" height="11" rx="3" fill="#2E261A"/>
+      </g>
+      <rect x="812" y="288" width="32" height="2.5" rx="1.25" fill="#52525A"/>
+    </g>
+    <rect x="766.5" y="76.5" width="123" height="217" rx="14" stroke="#EDEDED" stroke-opacity="0.07"/>
+
+    <text x="828" y="328" text-anchor="middle" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500">Android</text>
+    <text x="828" y="346" text-anchor="middle" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="10.5">Kotlin · 120 Hz</text>
+  </g>
+</svg>
