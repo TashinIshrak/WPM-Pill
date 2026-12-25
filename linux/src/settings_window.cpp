@@ -98,6 +98,21 @@ window.wpm-root {
     background-color: #242428;
     border-color: rgba(226, 164, 77, 0.40);
 }
+.wpm-update-btn {
+    background-color: #251F16;
+    border: 1px solid rgba(226, 164, 77, 0.58);
+    border-radius: 8px;
+    color: #F4C472;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
+}
+.wpm-update-btn:hover {
+    background-color: #30271B;
+    border-color: #E2A44D;
+    color: #FCE2AC;
+}
 .wpm-creator-card {
     background-color: #161618;
     border: 1px solid rgba(237, 237, 237, 0.08);
@@ -254,15 +269,19 @@ list.wpm-font-list row:selected {
 SettingsWindow::SettingsWindow(
     GtkApplication* app,
     AppSettings& settings,
+    AutoUpdater& updater,
     WpmTracker& tracker,
     std::function<void()> onClosed,
-    std::function<void(bool)> onPauseToggled
+    std::function<void(bool)> onPauseToggled,
+    std::function<void()> onExitRequested
 )
     : app_(app),
       settings_(settings),
+      updater_(updater),
       tracker_(tracker),
       onClosed_(std::move(onClosed)),
-      onPauseToggled_(std::move(onPauseToggled)) {
+      onPauseToggled_(std::move(onPauseToggled)),
+      onExitRequested_(std::move(onExitRequested)) {
     installThemeCss();
     buildUi();
 }
@@ -306,6 +325,7 @@ void SettingsWindow::present() {
     if (!window_) return;
     syncPauseLabel();
     gtk_widget_show_all(window_);
+    syncUpdateUi();
     gtk_window_present(GTK_WINDOW(window_));
 }
 
@@ -318,6 +338,44 @@ void SettingsWindow::close() {
 void SettingsWindow::syncPauseLabel() {
     if (pauseBtn_) {
         gtk_button_set_label(GTK_BUTTON(pauseBtn_), settings_.paused ? "Resume pill" : "Pause pill");
+    }
+}
+
+void SettingsWindow::syncUpdateUi() {
+    const UpdateStatus st = updater_.status();
+    const bool ready = (st == UpdateStatus::ReadyToRestart);
+    const bool busy = (st == UpdateStatus::Checking || st == UpdateStatus::Downloading);
+    const std::string tag = updater_.latestTag();
+    const std::string msg = updater_.statusMessage();
+
+    if (sidebarUpdateBtn_) {
+        if (ready) {
+            std::string label = "Updated · Click to restart";
+            if (!tag.empty()) label = "Updated " + tag + " · Restart";
+            gtk_button_set_label(GTK_BUTTON(sidebarUpdateBtn_), label.c_str());
+            gtk_widget_set_tooltip_text(sidebarUpdateBtn_, "This app has been updated. Click to restart.");
+            gtk_widget_show(sidebarUpdateBtn_);
+        } else {
+            gtk_widget_hide(sidebarUpdateBtn_);
+        }
+    }
+
+    if (updateStatusLbl_) {
+        gtk_label_set_text(GTK_LABEL(updateStatusLbl_), msg.c_str());
+    }
+
+    if (checkUpdateBtn_) {
+        gtk_widget_set_sensitive(checkUpdateBtn_, !busy);
+        GtkStyleContext* sc = gtk_widget_get_style_context(checkUpdateBtn_);
+        if (ready) {
+            gtk_button_set_label(GTK_BUTTON(checkUpdateBtn_), "Click to restart");
+            gtk_style_context_remove_class(sc, "wpm-action-btn");
+            gtk_style_context_add_class(sc, "wpm-update-btn");
+        } else {
+            gtk_button_set_label(GTK_BUTTON(checkUpdateBtn_), busy ? "Checking..." : "Check for update");
+            gtk_style_context_remove_class(sc, "wpm-update-btn");
+            gtk_style_context_add_class(sc, "wpm-action-btn");
+        }
     }
 }
 
@@ -462,6 +520,21 @@ GtkWidget* SettingsWindow::buildSidebar() {
     // Flexible spacer pushing controls & creator card cleanly to bottom
     GtkWidget* flex = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_box_pack_start(GTK_BOX(box), flex, TRUE, TRUE, 0);
+
+    // Clickable sidebar update banner (shown automatically once update is downloaded & verified)
+    sidebarUpdateBtn_ = gtk_button_new_with_label("Updated · Click to restart");
+    gtk_style_context_add_class(gtk_widget_get_style_context(sidebarUpdateBtn_), "wpm-update-btn");
+    gtk_widget_set_no_show_all(sidebarUpdateBtn_, TRUE);
+    g_signal_connect(
+        sidebarUpdateBtn_,
+        "clicked",
+        G_CALLBACK(+[](GtkButton*, gpointer data) {
+            auto* self = static_cast<SettingsWindow*>(data);
+            self->updater_.applyUpdateAndRestart(self->onExitRequested_);
+        }),
+        this
+    );
+    gtk_box_pack_start(GTK_BOX(box), sidebarUpdateBtn_, FALSE, FALSE, 4);
 
     // Pause + Reset row
     GtkWidget* actRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
@@ -1521,6 +1594,45 @@ GtkWidget* SettingsWindow::buildPositionAppPage() {
         &startMinSwitch_
     ), FALSE, FALSE, 0);
 
+    // Card 3: Updates (Automatic background check + SHA-256 verified download + Click to restart)
+    GtkWidget* updBody = nullptr;
+    gtk_box_pack_start(GTK_BOX(page), makeCard("Updates", updBody), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(updBody), makeToggleRow(
+        "Automatic updates",
+        "Checks GitHub Releases and downloads verified updates in the background",
+        settings_.autoUpdateEnabled,
+        [this](bool v) {
+            settings_.autoUpdateEnabled = v;
+            if (v) updater_.checkInBackground(true);
+        },
+        &autoUpdateSwitch_
+    ), FALSE, FALSE, 0);
+
+    GtkWidget* updRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    updateStatusLbl_ = gtk_label_new(updater_.statusMessage().c_str());
+    gtk_widget_set_halign(updateStatusLbl_, GTK_ALIGN_START);
+    gtk_label_set_ellipsize(GTK_LABEL(updateStatusLbl_), PANGO_ELLIPSIZE_END);
+    gtk_style_context_add_class(gtk_widget_get_style_context(updateStatusLbl_), "wpm-row-sub");
+    gtk_box_pack_start(GTK_BOX(updRow), updateStatusLbl_, TRUE, TRUE, 0);
+
+    checkUpdateBtn_ = gtk_button_new_with_label("Check for update");
+    gtk_style_context_add_class(gtk_widget_get_style_context(checkUpdateBtn_), "wpm-action-btn");
+    g_signal_connect(
+        checkUpdateBtn_,
+        "clicked",
+        G_CALLBACK(+[](GtkButton*, gpointer data) {
+            auto* self = static_cast<SettingsWindow*>(data);
+            if (self->updater_.status() == UpdateStatus::ReadyToRestart) {
+                self->updater_.applyUpdateAndRestart(self->onExitRequested_);
+            } else {
+                self->updater_.checkInBackground(true);
+            }
+        }),
+        this
+    );
+    gtk_box_pack_start(GTK_BOX(updRow), checkUpdateBtn_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(updBody), updRow, FALSE, FALSE, 0);
+
     return page;
 }
 
@@ -1588,6 +1700,7 @@ void SettingsWindow::refreshAllControlsFromSettings() {
     setScale(smoothScale_, settings_.followSmoothness);
     setSw(mouseFallbackSwitch_, settings_.fallbackToMouse);
     setSw(startMinSwitch_, settings_.startMinimized);
+    setSw(autoUpdateSwitch_, settings_.autoUpdateEnabled);
 
     suppressSignals_ = false;
 }

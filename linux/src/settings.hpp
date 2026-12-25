@@ -109,6 +109,7 @@ struct AppSettings {
     int followSmoothness = 100;              // 0..100 %
     bool fallbackToMouse = true;
     bool startMinimized = false;
+    bool autoUpdateEnabled = true;
 
     void notifyChanged();
     void clampAll();

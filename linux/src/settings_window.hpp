@@ -1,5 +1,6 @@
 #pragma once
 
+#include "auto_updater.hpp"
 #include "settings.hpp"
 #include "wpm_tracker.hpp"
 
@@ -15,6 +16,7 @@ namespace wpmpill {
  * - Live interactive typing stage (Paper / Code / Glass with real Gaussian blur)
  * - Separated Solid & Glass presets, full color/speed/glass/shape/font/WPM/position controls
  * - Bundled DM Sans default + searchable System fonts menu
+ * - Built-in automatic update banner & Check for update section
  * - TashinsMotion top link (Facebook) + Made by TashinsMotion creator card with 5 social links
  * - Destroyed cleanly on close to release UI & font caches (minimal idle RAM, 0% idle CPU)
  */
@@ -23,15 +25,18 @@ public:
     SettingsWindow(
         GtkApplication* app,
         AppSettings& settings,
+        AutoUpdater& updater,
         WpmTracker& tracker,
         std::function<void()> onClosed,
-        std::function<void(bool)> onPauseToggled
+        std::function<void(bool)> onPauseToggled,
+        std::function<void()> onExitRequested
     );
     ~SettingsWindow();
 
     void present();
     void close();
     void syncPauseLabel();
+    void syncUpdateUi();
 
 private:
     enum class StageMode { Paper = 0, Code = 1, Glass = 2 };
@@ -80,14 +85,20 @@ private:
 
     GtkApplication* app_ = nullptr;
     AppSettings& settings_;
+    AutoUpdater& updater_;
     WpmTracker& tracker_;
     std::function<void()> onClosed_;
     std::function<void(bool)> onPauseToggled_;
+    std::function<void()> onExitRequested_;
 
     GtkWidget* window_ = nullptr;
     GtkWidget* stack_ = nullptr;
     GtkWidget* navButtons_[4]{nullptr, nullptr, nullptr, nullptr};
     GtkWidget* pauseBtn_ = nullptr;
+    GtkWidget* sidebarUpdateBtn_ = nullptr;
+    GtkWidget* updateStatusLbl_ = nullptr;
+    GtkWidget* checkUpdateBtn_ = nullptr;
+    GtkWidget* autoUpdateSwitch_ = nullptr;
 
     // Live stage
     GtkWidget* stageArea_ = nullptr;

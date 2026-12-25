@@ -235,7 +235,7 @@ jobs:
             --clobber
 
   build-linux:
-    name: Build Native Linux (.deb & .tar.gz) & Attach to Release
+    name: Build Native Linux (AppImage, .deb & .tar.gz) & Attach to Release
     needs: build-windows
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
@@ -251,10 +251,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config dpkg-dev \
+            build-essential pkg-config dpkg-dev curl file \
             libgtk-3-dev libx11-dev libxi-dev libatspi2.0-dev libfontconfig1-dev
 
-      - name: Run main-only Linux deploy script (.deb & .tar.gz)
+      - name: Run main-only Linux deploy script (AppImage, .deb & .tar.gz)
         run: |
           chmod +x linux/build.sh linux/deploy.sh linux/install.sh
           bash linux/deploy.sh "${{ needs.build-windows.outputs.tag }}"
@@ -264,6 +264,8 @@ jobs:
         with:
           name: linux-release
           path: |
+            dist/WPMPill-Linux.AppImage
+            dist/WPMPill-Linux-${{ needs.build-windows.outputs.tag }}.AppImage
             dist/WPMPill-Linux.deb
             dist/WPMPill-Linux-${{ needs.build-windows.outputs.tag }}.deb
             dist/WPMPill-Linux.tar.gz
@@ -277,6 +279,8 @@ jobs:
           TAG: ${{ needs.build-windows.outputs.tag }}
         run: |
           gh release upload "$TAG" \
+            "dist/WPMPill-Linux.AppImage" \
+            "dist/WPMPill-Linux-$TAG.AppImage" \
             "dist/WPMPill-Linux.deb" \
             "dist/WPMPill-Linux-$TAG.deb" \
             "dist/WPMPill-Linux.tar.gz" \

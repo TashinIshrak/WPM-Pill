@@ -22,16 +22,16 @@
 
 <p align="center">
   <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe"><img src="assets/download-windows.svg" alt="Download WPMPill Live WPM Software for Windows" width="248" height="56" /></a>&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg"><img src="assets/download-mac.svg" alt="Download WPMPill Live WPM App for macOS (Apple Silicon and Intel)" width="248" height="56" /></a><br />
-  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb"><img src="assets/download-linux.svg" alt="Download WPMPill Live WPM App for Linux (.deb)" width="248" height="56" /></a>&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk"><img src="assets/download-android.svg" alt="Download WPMPill Live WPM App for Android (Signed APK)" width="248" height="56" /></a>
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.AppImage"><img src="assets/download-linux.svg" alt="Download WPMPill Live WPM App for Linux (Portable AppImage)" width="248" height="56" /></a>&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk"><img src="assets/download-android.svg" alt="Download WPMPill Live WPM App for Android (Signed APK)" width="248" height="56" /></a>
 </p>
 
 <p align="center">
   <sub>
     <strong>Windows:</strong> Portable <code>.exe</code> (Win 10/11) &nbsp;·&nbsp;
     <strong>macOS:</strong> Universal <code>.dmg</code> (Apple Silicon &amp; Intel, macOS 12+)<br />
-    <strong>Linux:</strong> Native <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb"><code>.deb</code></a> &amp; portable <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz"><code>.tar.gz</code></a> (Ubuntu, Debian, Fedora, Arch) &nbsp;·&nbsp;
+    <strong>Linux:</strong> Portable <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.AppImage"><code>.AppImage</code></a> (secondary: <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb"><code>.deb</code></a> &amp; <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz"><code>.tar.gz</code></a>) &nbsp;·&nbsp;
     <strong>Android:</strong> Native Kotlin <code>.apk</code> (Android 8+)<br />
-    <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest">All releases, portable archives &amp; SHA-256 checksums →</a>
+    <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest">All releases, secondary packages &amp; SHA-256 checksums →</a>
   </sub>
 </p>
 
@@ -64,12 +64,13 @@ Most typing speed trackers force you into a browser test or clutter your screen 
 
 All four native apps share identical defaults, presets, physics, measurement formulas, and Graphite + Warm Brass craft:
 
-| Specification | Windows (`WPMPill.exe`) | macOS (`WPMPill-macOS.dmg`) | Linux (`WPMPill-Linux.deb`) | Android (`WPMPill-Android.apk`) |
+| Specification | Windows (`WPMPill.exe`) | macOS (`WPMPill-macOS.dmg`) | Linux (`WPMPill-Linux.AppImage`) | Android (`WPMPill-Android.apk`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Supported OS** | Windows 10 & 11 (x64 / x86) | macOS 12+ (`arm64` + `x86_64`) | Ubuntu, Debian, Fedora, Arch (x64) | Android 8.0+ (API 26–35) |
+| **Supported OS** | Windows 10 & 11 (x64 / x86) | macOS 12+ (`arm64` + `x86_64`) | Any x64 distro (AppImage, `.deb`, `.tar.gz`) | Android 8.0+ (API 26–35) |
 | **Native Stack** | C# / Win32 / GDI+ / UIA3 | Swift 5 / AppKit / CoreText / AX | C++17 / GTK3 / Cairo / XInput2 / AT-SPI2 | Kotlin / Canvas / Choreographer |
 | **Glassmorphism** | `WDA_EXCLUDEFROMCAPTURE` + 3-pass blur | Native `NSVisualEffectView` | Compositor blur hint + 3-pass stage blur | GPU translucent frost + specular rim |
 | **Motion Engine** | 120 Hz critically damped spring | 120 Hz critically damped spring | 120 Hz critically damped spring | 120 Hz GPU-translated spring |
+| **Auto-Update** | Automatic SHA-256 + click to restart | Automatic SHA-256 + click to restart | Automatic SHA-256 + atomic AppImage swap | Automatic SHA-256 + tap to restart |
 | **Idle Resource Usage** | `0.00%` CPU · ~2.4–3.8 MB RAM | `0.00%` CPU · UI & GPU freed | `0.00%` CPU · event-driven `poll()` | `0.00%` CPU · Choreographer stops |
 | **Typography** | Bundled **DM Sans** + system fonts | Bundled **DM Sans** + system fonts | Bundled **DM Sans** + Fontconfig fonts | Bundled **DM Sans** + `/system/fonts` |
 | **External Bloat** | Zero (no Electron / runtime) | Zero (no third-party frameworks) | Zero (system GTK3 only) | Zero (no Flutter / React Native) |
@@ -102,9 +103,10 @@ Open Settings at any time to preview every change live on an interactive typing 
 - Tune **Bubble stay duration** (`0.5–10.0 s`), **Fade-out** (`0.10–1.50 s`), **Hold final speed** while lingering, **Min / Max WPM** bounds, and **Hide in password fields**.
 - Optional **High-speed shake animation** when your live typing speed climbs above a configurable WPM threshold (e.g. `> 100 WPM`).
 
-### 5. Cursor Placement & App Behavior
+### 5. Cursor Placement, App Behavior & Automatic Updates
 - **Windows, macOS & Linux**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.
 - **Android**: 3 smart mobile placement modes (**Follow caret** tracking your live typing cursor letter-by-letter via Android's `EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY` with smart edge-lift, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz GPU-accelerated spring motion, and a **Quick Settings Tile** for one-tap Pause/Resume.
+- **Automatic GitHub Updates (All 4 Platforms)**: Checks GitHub Releases automatically in the background (with SHA-256 checksum verification), stages new releases silently, and displays a clean **"This app has been updated — Click to restart"** banner plus a manual **Check for update** section and toggle under *Position and app*.
 
 ---
 
@@ -122,15 +124,17 @@ Open Settings at any time to preview every change live on an interactive typing 
 
 > **macOS first-launch tip:** Because WPMPill is an open-source ad-hoc signed app (not Apple-notarized yet), if macOS Gatekeeper warns on first open, right-click `WPMPill.app` → **Open**, or allow it once under `System Settings → Privacy & Security → Open Anyway`.
 
-### Linux (Ubuntu, Debian, Mint, Pop!_OS, Fedora, Arch)
-- **Ubuntu / Debian / Mint / Pop!_OS (`.deb`)**:
+### Linux (Portable AppImage — Works on Ubuntu, Debian, Fedora, Arch, Mint, Pop!_OS)
+- **Portable AppImage (Recommended)**:
   ```bash
-  sudo apt install ./WPMPill-Linux.deb
-  wpmpill
+  chmod +x WPMPill-Linux.AppImage
+  ./WPMPill-Linux.AppImage
   ```
-- **Fedora / Arch / openSUSE / Portable (`.tar.gz`)**:
-  Download **[`WPMPill-Linux.tar.gz`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz)**, extract it, and run `./install.sh` (installs to `~/.local/bin/wpmpill` and adds an application launcher entry).
-- Close the Settings window anytime — WPMPill stays silently active in the background at `0%` idle CPU. Launching `wpmpill` again brings Settings back immediately.
+  *(On Ubuntu 22.04/24.04 without FUSE 2 installed, either run `sudo apt install libfuse2` or launch with `./WPMPill-Linux.AppImage --appimage-extract-and-run`.)*
+- **Secondary packages**:
+  - **Ubuntu / Debian (`.deb`)**: Download **[`WPMPill-Linux.deb`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.deb)** and run `sudo apt install ./WPMPill-Linux.deb`.
+  - **Portable tarball (`.tar.gz`)**: Download **[`WPMPill-Linux.tar.gz`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Linux.tar.gz)**, extract, and run `./install.sh`.
+- Close the Settings window anytime — WPMPill stays silently active in the background at `0%` idle CPU. Launching again brings Settings back immediately.
 
 > **Linux caret tracking note:** WPMPill uses **XInput2** (no root required) + **AT-SPI2** for live caret coordinates and password-field detection across GTK, Firefox, Chrome/VS Code/Electron, LibreOffice, and Qt apps. On Wayland or Chromium-based apps, enabling desktop accessibility (`gsettings set org.gnome.desktop.interface toolkit-accessibility true`) gives exact character-level caret tracking.
 
@@ -147,7 +151,7 @@ Open Settings at any time to preview every change live on an interactive typing 
 
 ## Privacy & Performance Engineering
 
-- **Zero Keylogging**: Key events are converted immediately into monotonic timestamps inside fixed-size O(1) circular ring buffers (`512` characters / `128` words). No typed text is ever recorded, cached to disk, or sent over any network — WPMPill makes zero network requests and requests zero internet permissions on Android.
+- **Zero Keylogging**: Key events are converted immediately into monotonic timestamps inside fixed-size O(1) circular ring buffers (`512` characters / `128` words). No typed text is ever recorded, cached to disk, or sent over any network — the only optional outbound request is a read-only check against `github.com/TashinIshrak/WPM-Pill/releases/latest` for SHA-256 verified updates (which can be toggled off anytime in *Position and app*).
 - **Automatic Password Protection**: Detects secure input controls (`UIA IsPassword` on Windows, `AXSecureTextField` on macOS, `ATSPI_ROLE_PASSWORD_TEXT` on Linux, `AccessibilityNodeInfo.isPassword` + password `inputType` on Android) and hides the pill automatically when typing passwords.
 - **True `0.00%` Idle CPU**: Animation loops (`Timer` / `Choreographer` / `g_timeout_add`) and caret trackers shut down completely the instant the pill fades out, waking only on real typing activity.
 
@@ -214,7 +218,7 @@ WPM-Pill/
 <details>
 <summary><strong>Does WPMPill log or save what I type?</strong></summary>
 <br />
-No. WPMPill is strictly offline (on Android it does not even declare an <code>INTERNET</code> permission) and never logs, stores, or transmits any characters you type. It only tracks keystroke timestamps and word/sentence delimiters in memory to calculate live words per minute (WPM), and automatically hides in password fields.
+No. WPMPill never logs, stores, or transmits any characters you type. It only tracks keystroke timestamps and word/sentence delimiters in memory to calculate live words per minute (WPM), and automatically hides in password fields. The only optional network call is a read-only GitHub Releases check for automatic updates (with SHA-256 verification), which you can disable anytime in Settings.
 </details>
 
 <details>

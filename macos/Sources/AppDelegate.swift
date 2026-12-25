@@ -11,11 +11,13 @@ extension Notification.Name {
 /// Accessibility permission recovery.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: AppSettings!
+    private var updater: AutoUpdater!
     private var wpm: WpmTracker!
     private var caret: CaretTracker!
     private var pill: PillOverlay!
 
     private var statusItem: NSStatusItem!
+    private var restartUpdateMenuItem: NSMenuItem!
     private var pauseMenuItem: NSMenuItem!
     private var accessibilityMenuItem: NSMenuItem!
     private var settingsController: SettingsWindowController?
@@ -52,10 +54,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         settings = AppSettings.load()
+        updater = AutoUpdater()
         wpm = WpmTracker(settings: settings)
         caret = CaretTracker()
         pill = PillOverlay()
 
+        updater.onStateChanged = { [weak self] in
+            self?.onUpdaterStateChanged()
+        }
         wpm.onTypingActivity = { [weak self] in
             self?.onTypingWake()
         }
@@ -65,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if !startMinimizedArg && !settings.startMinimized {
             showSettingsWindow()
+        }
+
+        if settings.autoUpdateEnabled {
+            updater.checkInBackground(autoDownload: true)
         }
     }
 
@@ -188,6 +198,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
 
+        restartUpdateMenuItem = NSMenuItem(
+            title: "Restart to apply update",
+            action: #selector(menuRestartForUpdate),
+            keyEquivalent: ""
+        )
+        restartUpdateMenuItem.target = self
+        restartUpdateMenuItem.isHidden = true
+        menu.addItem(restartUpdateMenuItem)
+
         let openItem = NSMenuItem(title: "Open Settings", action: #selector(menuOpenSettings), keyEquivalent: ",")
         openItem.target = self
         menu.addItem(openItem)
@@ -207,6 +226,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pauseMenuItem.target = self
         menu.addItem(pauseMenuItem)
 
+        let checkItem = NSMenuItem(title: "Check for update", action: #selector(menuCheckForUpdate), keyEquivalent: "")
+        checkItem.target = self
+        menu.addItem(checkItem)
+
         menu.addItem(NSMenuItem.separator())
 
         let brandItem = NSMenuItem(title: "TashinsMotion · Linktree", action: #selector(menuOpenLinktree), keyEquivalent: "")
@@ -224,6 +247,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateAccessibilityMenuVisibility(granted: Bool) {
         accessibilityMenuItem?.isHidden = granted
+    }
+
+    private func onUpdaterStateChanged() {
+        let ready = updater.status == .readyToRestart
+        restartUpdateMenuItem?.isHidden = !ready
+        if ready {
+            restartUpdateMenuItem?.title = "Restart to apply \(updater.latestTag ?? "update")"
+            statusItem.button?.toolTip = "WPMPill updated to \(updater.latestTag ?? "latest") — Click to restart"
+        }
+        settingsController?.updateStatusUi()
+    }
+
+    @objc private func menuRestartForUpdate() {
+        updater.applyUpdateAndRestart { [weak self] in
+            self?.exitApp()
+        }
+    }
+
+    @objc private func menuCheckForUpdate() {
+        updater.checkInBackground(autoDownload: true)
     }
 
     @objc private func menuOpenSettings() {
@@ -254,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsController == nil {
             settingsController = SettingsWindowController(
                 settings: settings,
+                updater: updater,
                 togglePauseCallback: { [weak self] in self?.togglePause() },
                 exitCallback: { [weak self] in self?.exitApp() },
                 liveWpmProvider: { [weak self] in self?.lastLiveWpm ?? 0 },

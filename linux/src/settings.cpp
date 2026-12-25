@@ -360,6 +360,7 @@ AppSettings AppSettings::load() {
         else if (k == "FollowSmoothness" && parseInt(v, iv)) s.followSmoothness = iv;
         else if (k == "FallbackToMouse" && parseBool(v, bv)) s.fallbackToMouse = bv;
         else if (k == "StartMinimized" && parseBool(v, bv)) s.startMinimized = bv;
+        else if (k == "AutoUpdateEnabled" && parseBool(v, bv)) s.autoUpdateEnabled = bv;
     }
 
     s.clampAll();
@@ -432,6 +433,7 @@ void AppSettings::save() const {
         out << "FollowSmoothness=" << followSmoothness << "\n";
         out << "FallbackToMouse=" << bstr(fallbackToMouse) << "\n";
         out << "StartMinimized=" << bstr(startMinimized) << "\n";
+        out << "AutoUpdateEnabled=" << bstr(autoUpdateEnabled) << "\n";
 
         out.close();
         fs::rename(tmp, path);
@@ -465,11 +467,15 @@ void AppSettings::setLaunchAtLogin(bool enable) {
         fs::create_directories(p.parent_path());
         std::ofstream out(p, std::ios::trunc);
         if (!out.is_open()) return;
+        const char* appImageEnv = std::getenv("APPIMAGE");
+        const std::string launchTarget = (appImageEnv && appImageEnv[0] != '\0')
+            ? std::string(appImageEnv)
+            : resolvedExecutablePath();
         out << "[Desktop Entry]\n"
             << "Type=Application\n"
             << "Name=WPMPill\n"
             << "Comment=Live typing speed pill beside your cursor\n"
-            << "Exec=\"" << resolvedExecutablePath() << "\" --minimized\n"
+            << "Exec=\"" << launchTarget << "\" --minimized\n"
             << "Icon=wpmpill\n"
             << "Terminal=false\n"
             << "X-GNOME-Autostart-enabled=true\n";

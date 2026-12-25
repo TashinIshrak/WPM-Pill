@@ -17,7 +17,7 @@ on:
 
 jobs:
   verify-linux:
-    name: Compile Native Linux C++17 Binary
+    name: Compile Native Linux Binary & Portable AppImage
     runs-on: ubuntu-latest
 
     steps:
@@ -28,7 +28,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config \
+            build-essential pkg-config curl file \
             libgtk-3-dev libx11-dev libxi-dev libatspi2.0-dev libfontconfig1-dev
 
       - name: Build Linux binary
@@ -36,9 +36,21 @@ jobs:
           chmod +x linux/build.sh
           bash linux/build.sh
 
-      - name: Verify binary & ELF links
+      - name: Verify AppImage packaging
         run: |
-          test -x linux/build/wpmpill
-          file linux/build/wpmpill
-          ldd linux/build/wpmpill
-          ls -lh linux/build/wpmpill linux/build/fonts/
+          APPDIR="linux/build/WPMPill.AppDir"
+          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/wpmpill/fonts" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+          install -m 755 linux/build/wpmpill "$APPDIR/usr/bin/wpmpill"
+          cp linux/build/fonts/*.ttf "$APPDIR/usr/share/wpmpill/fonts/"
+          install -m 644 linux/wpmpill.desktop "$APPDIR/wpmpill.desktop"
+          install -m 644 linux/wpmpill.desktop "$APPDIR/usr/share/applications/wpmpill.desktop"
+          install -m 644 linux/wpmpill-icon.svg "$APPDIR/wpmpill.svg"
+          install -m 644 linux/wpmpill-icon.svg "$APPDIR/.DirIcon"
+          install -m 644 linux/wpmpill-icon.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/wpmpill.svg"
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/wpmpill" "$@"\n' > "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+          curl -fsSL -o linux/build/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x linux/build/appimagetool
+          ARCH=x86_64 linux/build/appimagetool --appimage-extract-and-run --no-appstream "$APPDIR" linux/build/WPMPill-Linux.AppImage
+          ls -lh linux/build/wpmpill linux/build/WPMPill-Linux.AppImage
+          file linux/build/WPMPill-Linux.AppImage

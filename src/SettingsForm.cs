@@ -43,6 +43,7 @@ namespace LiveWPM
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
         private readonly AppSettings _settings;
+        private readonly AutoUpdater _updater;
         private readonly Action _togglePauseCallback;
         private readonly Action _exitCallback;
         private readonly Func<int> _liveWpmProvider;
@@ -57,18 +58,23 @@ namespace LiveWPM
         private SegmentedControl _sampleSpeedSeg;
         private TextBox _sandboxBox;
         private FlatButton _statusBtn;
+        private FlatButton _sidebarUpdateBtn;
+        private Label _updateStatusLbl;
+        private FlatButton _checkUpdateBtn;
         private int _previewSampleWpm = 84;
         private bool _syncingControls = false;
         private readonly System.Windows.Forms.Timer _previewTimer;
 
         public SettingsForm(
             AppSettings settings,
+            AutoUpdater updater,
             Icon appIcon,
             Action togglePauseCallback,
             Action exitCallback,
             Func<int> liveWpmProvider)
         {
             _settings = settings;
+            _updater = updater;
             _togglePauseCallback = togglePauseCallback;
             _exitCallback = exitCallback;
             _liveWpmProvider = liveWpmProvider;
@@ -130,6 +136,57 @@ namespace LiveWPM
             _statusBtn.Invalidate();
         }
 
+        public void UpdateStatusUi()
+        {
+            if (IsDisposed || _updater == null) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action)UpdateStatusUi);
+                return;
+            }
+
+            bool ready = _updater.Status == UpdateStatus.ReadyToRestart;
+            bool busy = _updater.Status == UpdateStatus.Checking || _updater.Status == UpdateStatus.Downloading;
+
+            if (_sidebarUpdateBtn != null)
+            {
+                _sidebarUpdateBtn.Visible = ready;
+                if (ready)
+                {
+                    _sidebarUpdateBtn.Text = "Updated · Restart";
+                    _sidebarUpdateBtn.RightMeta = _updater.LatestTag ?? "";
+                    _toolTip.SetToolTip(_sidebarUpdateBtn, "This app has been updated. Click to restart.");
+                }
+                _sidebarUpdateBtn.Invalidate();
+            }
+
+            if (_updateStatusLbl != null)
+            {
+                _updateStatusLbl.Text = _updater.StatusMessage ?? ("Current version · " + AutoUpdater.CurrentVersionTag);
+                _updateStatusLbl.ForeColor = ready ? UiPalette.Accent : UiPalette.TextSecondary;
+            }
+
+            if (_checkUpdateBtn != null)
+            {
+                _checkUpdateBtn.Enabled = !busy;
+                if (ready)
+                {
+                    _checkUpdateBtn.Text = "Click to restart";
+                    _checkUpdateBtn.ForeColor = UiPalette.Accent;
+                    _checkUpdateBtn.HoverForeColor = UiPalette.AccentHover;
+                    _checkUpdateBtn.SwatchColor = UiPalette.Accent;
+                }
+                else
+                {
+                    _checkUpdateBtn.Text = busy ? "Checking..." : "Check for update";
+                    _checkUpdateBtn.ForeColor = UiPalette.TextPrimary;
+                    _checkUpdateBtn.HoverForeColor = UiPalette.Accent;
+                    _checkUpdateBtn.SwatchColor = Color.Empty;
+                }
+                _checkUpdateBtn.Invalidate();
+            }
+        }
+
         private void OnSettingsChanged()
         {
             if (IsDisposed) return;
@@ -151,6 +208,7 @@ namespace LiveWPM
             {
                 foreach (Action sync in _syncActions) sync();
                 UpdatePauseBadge();
+                UpdateStatusUi();
                 _stage.Invalidate();
             }
             finally
@@ -244,6 +302,25 @@ namespace LiveWPM
                 sidebar.Controls.Add(item);
                 _navItems.Add(item);
             }
+
+            // Clickable update-ready banner in sidebar open space (visible once an update is downloaded)
+            _sidebarUpdateBtn = new FlatButton
+            {
+                Left = 16, Top = 376, Width = 176, Height = 36,
+                Text = "Updated · Restart",
+                RightMeta = "",
+                LeftAlign = true,
+                SwatchColor = UiPalette.Accent,
+                ForeColor = UiPalette.Accent,
+                HoverForeColor = UiPalette.AccentHover,
+                Radius = 8,
+                Visible = false
+            };
+            _sidebarUpdateBtn.Click += delegate
+            {
+                if (_updater != null) _updater.ApplyUpdateAndRestart(_exitCallback);
+            };
+            sidebar.Controls.Add(_sidebarUpdateBtn);
 
             // Creator social strip above bottom utilities (Linktree, YouTube, Instagram, Website)
             var socialLbl = new Label
@@ -1014,17 +1091,17 @@ namespace LiveWPM
         {
             Panel page = CreatePage(left, top, width, height);
 
-            // Group 1: Cursor placement (y=0, h=232)
+            // Group 1: Cursor placement (y=0, h=208)
             var posGroup = new RuledGroup
             {
-                Left = 0, Top = 0, Width = width, Height = 232,
+                Left = 0, Top = 0, Width = width, Height = 208,
                 Title = "Cursor placement",
-                DividerYs = new[] { 76, 114, 152, 190 }
+                DividerYs = new[] { 68, 102, 136, 170 }
             };
 
             var anchorSeg = new SegmentedControl
             {
-                Left = 16, Top = 38, Width = width - 32, Height = 28,
+                Left = 16, Top = 34, Width = width - 32, Height = 26,
                 Items = new[] { "Right", "Above-right", "Below-right", "Left", "Above", "Below" }
             };
             anchorSeg.SelectedIndexChanged += delegate
@@ -1035,49 +1112,91 @@ namespace LiveWPM
             _syncActions.Add(() => anchorSeg.SetSelectedSilent((int)_settings.Position));
             posGroup.Controls.Add(anchorSeg);
 
-            AddSliderRow(posGroup, "Horizontal offset", 84, -20, 48, 1,
+            AddSliderRow(posGroup, "Horizontal offset", 74, -20, 48, 1,
                 () => _settings.OffsetX,
                 v => { _settings.OffsetX = (int)Math.Round(v); _settings.NotifyChanged(); _settings.Save(); },
                 v => ((int)Math.Round(v)) + " px");
 
-            AddSliderRow(posGroup, "Vertical offset", 122, -32, 32, 1,
+            AddSliderRow(posGroup, "Vertical offset", 108, -32, 32, 1,
                 () => _settings.OffsetY,
                 v => { _settings.OffsetY = (int)Math.Round(v); _settings.NotifyChanged(); _settings.Save(); },
                 v => ((int)Math.Round(v)) + " px");
 
-            AddSliderRow(posGroup, "Follow smoothness", 160, 0, 100, 5,
+            AddSliderRow(posGroup, "Follow smoothness", 142, 0, 100, 5,
                 () => _settings.FollowSmoothness,
                 v => { _settings.FollowSmoothness = (int)Math.Round(v); _settings.NotifyChanged(); _settings.Save(); },
                 v => ((int)Math.Round(v)) == 0 ? "Instant" : ((int)Math.Round(v)) + "%");
 
-            AddToggleRow(posGroup, "Follow mouse if caret hidden", null, 202,
+            AddToggleRow(posGroup, "Follow mouse if caret hidden", null, 180,
                 () => _settings.FallbackToMouse,
                 b => { _settings.FallbackToMouse = b; _settings.NotifyChanged(); _settings.Save(); });
 
             page.Controls.Add(posGroup);
 
-            // Group 2: Application (y=248, h=116)
+            // Group 2: Application & Updates (y=218, h=158 -> ends at 376)
             var appGroup = new RuledGroup
             {
-                Left = 0, Top = 248, Width = width, Height = 116,
-                Title = "Application",
-                DividerYs = new[] { 74 }
+                Left = 0, Top = 218, Width = width, Height = 158,
+                Title = "Application and updates",
+                DividerYs = new[] { 68, 106 }
             };
 
-            AddToggleRow(appGroup, "Start with Windows", "Launches quietly in the system tray at sign-in", 36,
+            AddTwoToggleRow(appGroup, 38,
+                "Start with Windows",
                 () => AppSettings.IsStartWithWindowsEnabled(),
-                b => AppSettings.SetStartWithWindows(b, Application.ExecutablePath));
-
-            AddToggleRow(appGroup, "Start minimized to tray", null, 84,
+                b => AppSettings.SetStartWithWindows(b, Application.ExecutablePath),
+                "Start minimized",
                 () => _settings.StartMinimized,
                 b => { _settings.StartMinimized = b; _settings.Save(); });
 
+            AddToggleRow(appGroup, "Automatic updates", null, 78,
+                () => _settings.AutoUpdateEnabled,
+                b =>
+                {
+                    _settings.AutoUpdateEnabled = b;
+                    _settings.Save();
+                    if (b && _updater != null) _updater.CheckInBackground(true);
+                });
+
+            _updateStatusLbl = new Label
+            {
+                Text = "Current version · " + AutoUpdater.CurrentVersionTag,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = UiPalette.TextSecondary,
+                Left = 16, Top = 123, Width = width - 196, Height = 20,
+                AutoEllipsis = true
+            };
+            _updateStatusLbl.Click += delegate
+            {
+                if (_updater != null && _updater.Status == UpdateStatus.ReadyToRestart)
+                    _updater.ApplyUpdateAndRestart(_exitCallback);
+            };
+            appGroup.Controls.Add(_updateStatusLbl);
+
+            _checkUpdateBtn = new FlatButton
+            {
+                Left = width - 172, Top = 117, Width = 156, Height = 28,
+                Text = "Check for update",
+                ForeColor = UiPalette.TextPrimary,
+                HoverForeColor = UiPalette.Accent,
+                Radius = 7
+            };
+            _checkUpdateBtn.Click += delegate
+            {
+                if (_updater == null) return;
+                if (_updater.Status == UpdateStatus.ReadyToRestart)
+                    _updater.ApplyUpdateAndRestart(_exitCallback);
+                else
+                    _updater.CheckInBackground(true);
+            };
+            appGroup.Controls.Add(_checkUpdateBtn);
+
             page.Controls.Add(appGroup);
 
-            // Group 3: About TashinsMotion + Social links (y=380, h=64 -> ends at 444 <= 448)
+            // Group 3: About TashinsMotion + Social links (y=386, h=58 -> ends at 444 <= 448)
             var aboutGroup = new RuledGroup
             {
-                Left = 0, Top = 380, Width = width, Height = 64,
+                Left = 0, Top = 386, Width = width, Height = 58,
                 Title = ""
             };
             var madeLbl = new Label
@@ -1085,14 +1204,14 @@ namespace LiveWPM
                 Text = "Made by " + BrandName,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = UiPalette.TextPrimary,
-                Left = 16, Top = 14, AutoSize = true
+                Left = 16, Top = 11, AutoSize = true
             };
             var linkSub = new Label
             {
                 Text = "linktr.ee/tashinsmotion",
                 Font = new Font("Consolas", 8.2f),
                 ForeColor = UiPalette.TextMuted,
-                Left = 16, Top = 34, AutoSize = true,
+                Left = 16, Top = 31, AutoSize = true,
                 Cursor = Cursors.Hand
             };
             linkSub.MouseEnter += delegate { linkSub.ForeColor = UiPalette.Accent; };
@@ -1103,7 +1222,7 @@ namespace LiveWPM
 
             var linktreeBtn = new FlatButton
             {
-                Left = width - 314, Top = 17, Width = 104, Height = 30,
+                Left = width - 314, Top = 14, Width = 104, Height = 30,
                 Text = "Linktree \u2197",
                 ForeColor = UiPalette.Accent,
                 HoverForeColor = UiPalette.AccentHover,
@@ -1112,7 +1231,7 @@ namespace LiveWPM
             linktreeBtn.Click += delegate { OpenUrl(LinktreeUrl); };
             aboutGroup.Controls.Add(linktreeBtn);
 
-            AddSocialRow(aboutGroup, width - 202, 17, 34, 30, 4);
+            AddSocialRow(aboutGroup, width - 202, 14, 34, 30, 4);
 
             page.Controls.Add(aboutGroup);
             return page;

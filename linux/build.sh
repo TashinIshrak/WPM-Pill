@@ -4,8 +4,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
+VERSION_ARG="${1:-}"
 
 mkdir -p "$BUILD_DIR/fonts"
+
+SEMVER="1.6.0"
+if [[ -n "$VERSION_ARG" ]]; then
+    SEMVER="${VERSION_ARG#v}"
+elif [[ -f "$ROOT_DIR/src/AssemblyInfo.cs" ]]; then
+    PARSED="$(grep -oE 'AssemblyFileVersion\("[0-9]+\.[0-9]+\.[0-9]+' "$ROOT_DIR/src/AssemblyInfo.cs" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+    if [[ -n "$PARSED" ]]; then
+        SEMVER="$PARSED"
+    fi
+fi
 
 echo "Checking Linux native dependencies via pkg-config..."
 PKGS=(gtk+-3.0 x11 xi atspi-2 fontconfig)
@@ -20,11 +31,13 @@ done
 CFLAGS="$(pkg-config --cflags "${PKGS[@]}")"
 LIBS="$(pkg-config --libs "${PKGS[@]}")"
 
-echo "Compiling native C++17 WPMPill for Linux..."
+echo "Compiling native C++17 WPMPill for Linux (v${SEMVER})..."
 # shellcheck disable=SC2086
 g++ -std=c++17 -O2 -Wall -Wextra -Wno-deprecated-declarations \
+    "-DWPMPILL_VERSION=\"${SEMVER}\"" \
     $CFLAGS \
     "$SCRIPT_DIR/src/settings.cpp" \
+    "$SCRIPT_DIR/src/auto_updater.cpp" \
     "$SCRIPT_DIR/src/wpm_tracker.cpp" \
     "$SCRIPT_DIR/src/font_library.cpp" \
     "$SCRIPT_DIR/src/pill_renderer.cpp" \

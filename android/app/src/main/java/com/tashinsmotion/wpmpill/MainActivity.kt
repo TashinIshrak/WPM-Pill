@@ -53,6 +53,9 @@ class MainActivity : Activity() {
     private var restrictedPermBtn: FlatButtonView? = null
     private var restrictedHintLbl: TextView? = null
     private var dragCalibBtn: FlatButtonView? = null
+    private var topUpdateBannerBtn: FlatButtonView? = null
+    private var updateStatusLbl: TextView? = null
+    private var checkUpdateBtn: FlatButtonView? = null
 
     private val navTabs = mutableListOf<NavTabButtonView>()
     private val tabPages = mutableListOf<View>()
@@ -86,14 +89,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private val updaterListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing) syncUpdateUi()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = SettingsStore.get(this)
         localPreviewTracker = WpmTracker(settings)
+        AutoUpdater.ensureInitialMessage(this)
         SettingsStore.addListener(externalSettingsListener)
+        AutoUpdater.addListener(updaterListener)
 
         buildRootLayout()
         syncAllControls()
+        syncUpdateUi()
+
+        if (settings.autoUpdateEnabled) {
+            AutoUpdater.checkInBackground(this, autoDownload = true)
+        }
     }
 
     override fun onResume() {
@@ -119,6 +135,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         SettingsStore.removeListener(externalSettingsListener)
+        AutoUpdater.removeListener(updaterListener)
         previewLoopRunning = false
         uiHandler.removeCallbacks(previewTick)
         stageView.releaseBuffers()
@@ -145,6 +162,39 @@ class MainActivity : Activity() {
         statusBtn.title = if (settings.paused) "Paused" else "Active"
         statusBtn.rightMeta = if (settings.paused) "Off" else "On"
         statusBtn.swatchColor = if (settings.paused) UiPalette.accent else UiPalette.positive
+    }
+
+    private fun syncUpdateUi() {
+        val st = AutoUpdater.status
+        val ready = st == UpdateStatus.READY_TO_RESTART
+        val busy = st == UpdateStatus.CHECKING || st == UpdateStatus.DOWNLOADING
+        val tag = AutoUpdater.latestTag ?: ""
+
+        topUpdateBannerBtn?.let { b ->
+            b.visibility = if (ready) View.VISIBLE else View.GONE
+            if (ready) {
+                b.title = "Updated to $tag — Tap to restart"
+                b.rightMeta = "Restart"
+            }
+        }
+
+        updateStatusLbl?.let { lbl ->
+            lbl.text = AutoUpdater.statusMessage.ifEmpty { "Current version · ${AutoUpdater.currentVersionTag(this)}" }
+            lbl.setTextColor(if (ready) UiPalette.accent else UiPalette.textSecondary)
+        }
+
+        checkUpdateBtn?.let { btn ->
+            btn.isEnabled = !busy
+            if (ready) {
+                btn.title = "Tap to restart & apply $tag"
+                btn.textColor = UiPalette.accent
+                btn.swatchColor = UiPalette.accent
+            } else {
+                btn.title = if (busy) "Checking..." else "Check for update"
+                btn.textColor = UiPalette.textPrimary
+                btn.swatchColor = null
+            }
+        }
     }
 
     private fun refreshPermissionBanner() {
@@ -231,6 +281,21 @@ class MainActivity : Activity() {
         )
         scroll.addView(centerFrame)
         outer.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // --- Update Ready Banner (appears automatically once SHA-256 verified update downloads) ---
+        val banner = FlatButtonView(this, "Updated — Tap to restart").apply {
+            leftAlign = true
+            rightMeta = "Restart"
+            swatchColor = UiPalette.accent
+            textColor = UiPalette.accent
+            radiusDp = 10f
+            visibility = View.GONE
+            onTap = { AutoUpdater.applyUpdate(this@MainActivity) }
+        }
+        topUpdateBannerBtn = banner
+        contentCol.addView(banner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(42f)).apply {
+            bottomMargin = dpInt(10f)
+        })
 
         // --- Permission Setup Checklist (auto-hides once both granted) ---
         buildPermissionSetupCard(contentCol)
@@ -865,6 +930,44 @@ class MainActivity : Activity() {
             { settings.followSmoothness = it.roundToInt(); saveSettings() },
             { if (it.roundToInt() == 0) "Instant" else "${it.roundToInt()}%" })
         col.addView(pos, groupLp())
+
+        // Updates card (automatic background check + SHA-256 download + Tap to restart)
+        val updates = RuledGroupLayout(this, "Updates")
+        addToggleRow(
+            updates,
+            "Automatic updates",
+            "Checks GitHub Releases and downloads verified APK updates automatically",
+            { settings.autoUpdateEnabled },
+            { enabled ->
+                settings.autoUpdateEnabled = enabled
+                saveSettings()
+                if (enabled) AutoUpdater.checkInBackground(this, autoDownload = true)
+            }
+        )
+        updates.addDivider()
+
+        val uStatus = makeLabel(
+            this,
+            AutoUpdater.statusMessage.ifEmpty { "Current version · ${AutoUpdater.currentVersionTag(this)}" },
+            sizeSp = 12f,
+            color = UiPalette.textSecondary
+        ).apply { setPadding(0, 0, 0, dpInt(10f)) }
+        updateStatusLbl = uStatus
+        updates.addView(uStatus)
+
+        val uBtn = FlatButtonView(this, "Check for update").apply {
+            textColor = UiPalette.textPrimary
+            onTap = {
+                if (AutoUpdater.status == UpdateStatus.READY_TO_RESTART) {
+                    AutoUpdater.applyUpdate(this@MainActivity)
+                } else {
+                    AutoUpdater.checkInBackground(this@MainActivity, autoDownload = true)
+                }
+            }
+        }
+        checkUpdateBtn = uBtn
+        updates.addView(uBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(38f)))
+        col.addView(updates, groupLp())
 
         // Reset defaults
         val actions = RuledGroupLayout(this, "Application")
