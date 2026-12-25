@@ -21,7 +21,7 @@
 <h2 id="download" align="center">Download WPMPill</h2>
 
 <p align="center">
-  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe"><img src="assets/download-windows.svg" alt="Download WPMPill Live WPM Software for Windows" width="272" height="72" /></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg"><img src="assets/download-mac.svg" alt="Download WPMPill Live WPM App for macOS (Apple Silicon and Intel)" width="272" height="72" /></a>
+  <a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill.exe"><img src="assets/download-windows.svg" alt="Download WPMPill Live WPM Software for Windows" width="248" height="56" /></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-macOS.dmg"><img src="assets/download-mac.svg" alt="Download WPMPill Live WPM App for macOS (Apple Silicon and Intel)" width="248" height="56" /></a>
 </p>
 
 <p align="center">

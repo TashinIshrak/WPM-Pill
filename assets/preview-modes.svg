@@ -1,87 +1,134 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="214" viewBox="0 0 920 214" fill="none" role="img" aria-label="WPMPill Preview Modes: Paper, Code, and Frosted Glassmorphism">
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="264" viewBox="0 0 920 264" fill="none" role="img" aria-label="WPMPill in a code editor with speed tinting, presets, and real frosted glassmorphism">
   <defs>
-    <linearGradient id="glass-stage" x1="620" y1="16" x2="904" y2="152" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#18142C"/>
-      <stop offset="24%" stop-color="#7C348A"/>
-      <stop offset="48%" stop-color="#EC7A48"/>
-      <stop offset="64%" stop-color="#F8C65C"/>
-      <stop offset="82%" stop-color="#34C4B2"/>
-      <stop offset="100%" stop-color="#205CB2"/>
+    <!-- Both upper stages share exact height 156px (y=16..172) for locked baseline alignment -->
+    <clipPath id="code-stage-clip">
+      <rect x="16" y="16" width="560" height="156" rx="8"/>
+    </clipPath>
+    <clipPath id="glass-stage-clip">
+      <rect x="596" y="16" width="308" height="156" rx="8"/>
+    </clipPath>
+    <clipPath id="glass-pill-clip">
+      <rect x="768" y="80" width="54" height="28" rx="14"/>
+    </clipPath>
+
+    <!-- Restrained architectural light field for frosted glass preview -->
+    <linearGradient id="architectural-bg" x1="596" y1="16" x2="904" y2="172" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A2029"/>
+      <stop offset="55%" stop-color="#273445"/>
+      <stop offset="100%" stop-color="#1E1D1B"/>
     </linearGradient>
-    <linearGradient id="scrim" x1="620" y1="0" x2="770" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0C0C12" stop-opacity="0.62"/>
-      <stop offset="100%" stop-color="#0C0C12" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="frost-pill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#18191D" stop-opacity="0.46"/>
-    </linearGradient>
-    <clipPath id="clip-paper"><rect x="16" y="16" width="284" height="132" rx="11"/></clipPath>
-    <clipPath id="clip-code"><rect x="318" y="16" width="284" height="132" rx="11"/></clipPath>
-    <clipPath id="clip-glass"><rect x="620" y="16" width="284" height="132" rx="11"/></clipPath>
-    <filter id="soft-shadow" x="-30%" y="-40%" width="160%" height="200%">
-      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.38"/>
+
+    <!-- Genuine Gaussian blur filter for the pixels directly behind the frosted pill -->
+    <filter id="real-frost-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6.5"/>
+    </filter>
+    <filter id="neutral-shadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.34"/>
     </filter>
   </defs>
 
-  <!-- Outer container -->
-  <rect x="1" y="1" width="918" height="212" rx="16" fill="#141416" stroke="#28282D" stroke-width="1.2"/>
+  <!-- Outer graphite container -->
+  <rect x="0.5" y="0.5" width="919" height="263" rx="16" fill="#141415" stroke="#EDEDED" stroke-opacity="0.08"/>
 
-  <!-- CARD 1: PAPER + AMBER DEFAULT -->
-  <g clip-path="url(#clip-paper)">
-    <rect x="16" y="16" width="284" height="132" fill="#F5F2EA"/>
-    <line x1="16" y1="44" x2="300" y2="44" stroke="#1F1B16" stroke-opacity="0.08"/>
-    <line x1="16" y1="118" x2="300" y2="118" stroke="#1F1B16" stroke-opacity="0.08"/>
-    <text x="32" y="34" fill="#968E84" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10">Draft · Paragraph 2</text>
-    <text x="32" y="86" fill="#1F1B16" font-family="Georgia, 'Times New Roman', serif" font-size="14.5">The quiet rhythm of keys</text>
-    <rect x="197" y="71" width="2" height="20" fill="#1F1B16"/>
-    <g transform="translate(212, 68)" filter="url(#soft-shadow)">
-      <rect x="0" y="0" width="46" height="26" rx="13" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.72" stroke-width="1.1"/>
-      <text x="23" y="17.2" text-anchor="middle" fill="#F2F2F5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700">84</text>
+  <!-- ============================================================ -->
+  <!-- LEFT ASYMMETRIC PANEL (560px): Code editor + Solid presets   -->
+  <!-- ============================================================ -->
+  <g clip-path="url(#code-stage-clip)">
+    <rect x="16" y="16" width="560" height="156" fill="#19191B"/>
+    <rect x="16" y="16" width="44" height="156" fill="#131315"/>
+    <line x1="60" y1="16" x2="60" y2="172" stroke="#EDEDED" stroke-opacity="0.06"/>
+    <rect x="60" y="76" width="516" height="32" fill="#EDEDED" fill-opacity="0.025"/>
+
+    <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="12" text-anchor="end">
+      <text x="48" y="60" fill="#52525A">41</text>
+      <text x="48" y="96" fill="#E2A44D">42</text>
+      <text x="48" y="132" fill="#52525A">43</text>
+    </g>
+
+    <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="13.5">
+      <text x="76" y="60" fill="#6E6E76">// rolling 5s window, fast threshold at 120</text>
+      <text x="76" y="96" fill="#EDEDED">const wpm = Math.round((chars / 5) / mins);</text>
+      <text x="76" y="132" fill="#6E6E76">return Math.min(maxCap, wpm);</text>
+    </g>
+
+    <!-- Caret positioned 4px after semicolon -->
+    <rect x="404" y="81" width="2" height="21" rx="1" fill="#E2A44D"/>
+
+    <!-- Floating WPMPill showing 128 in positive green (speed tint >= 120) -->
+    <g transform="translate(422, 78)" filter="url(#neutral-shadow)">
+      <rect x="0" y="0" width="56" height="28" rx="14" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.68" stroke-width="1"/>
+      <text x="28" y="19" text-anchor="middle" fill="#4CC38A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">128</text>
     </g>
   </g>
-  <rect x="16" y="16" width="284" height="132" rx="11" stroke="#FFFFFF" stroke-opacity="0.08"/>
-  <text x="20" y="174" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Amber Default · Writing</text>
-  <text x="20" y="192" fill="#8E8E94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Clean distraction-free pill beside docs &amp; notes</text>
+  <rect x="16.5" y="16.5" width="559" height="155" rx="8" stroke="#EDEDED" stroke-opacity="0.08"/>
 
-  <!-- CARD 2: CODE + FAST SPEED TINT -->
-  <g clip-path="url(#clip-code)">
-    <rect x="318" y="16" width="284" height="132" fill="#161618"/>
-    <rect x="318" y="16" width="34" height="132" fill="#121214"/>
-    <line x1="352" y1="16" x2="352" y2="148" stroke="#FFFFFF" stroke-opacity="0.06"/>
-    <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11">
-      <text x="328" y="52" fill="#52525B">14</text>
-      <text x="328" y="84" fill="#E2A44D">15</text>
-      <text x="328" y="116" fill="#52525B">16</text>
-      <text x="364" y="52" fill="#64646C">// speed color ≥ 120</text>
-      <text x="364" y="84" fill="#E8E8EC">pace(keys);</text>
-      <text x="364" y="116" fill="#64646C">return wpm;</text>
-    </g>
-    <rect x="441" y="70" width="2" height="19" fill="#E2A44D"/>
-    <g transform="translate(456, 67)" filter="url(#soft-shadow)">
-      <rect x="0" y="0" width="52" height="26" rx="13" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.72" stroke-width="1.1"/>
-      <text x="26" y="17.2" text-anchor="middle" fill="#4CC38A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700">132</text>
-    </g>
-  </g>
-  <rect x="318" y="16" width="284" height="132" rx="11" stroke="#FFFFFF" stroke-opacity="0.08"/>
-  <text x="322" y="174" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Speed Tint · Coding</text>
-  <text x="322" y="192" fill="#8E8E94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Dynamic Slow / Normal / Fast color thresholds</text>
+  <!-- Left caption + 4 Solid presets (exact baseline y=196, 214, 224) -->
+  <text x="20" y="196" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500">Speed tint and solid themes</text>
+  <text x="20" y="214" fill="#85858B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400">Digits shift color across Slow, Normal, and Fast thresholds</text>
 
-  <!-- CARD 3: GLASSMORPHISM -->
-  <g clip-path="url(#clip-glass)">
-    <rect x="620" y="16" width="284" height="132" fill="url(#glass-stage)"/>
-    <path d="M 730 156 C 765 40, 810 116, 886 8" stroke="#FFECC4" stroke-opacity="0.55" stroke-width="18" stroke-linecap="round" fill="none"/>
-    <path d="M 760 6 C 795 92, 835 46, 906 154" stroke="#401876" stroke-opacity="0.48" stroke-width="14" stroke-linecap="round" fill="none"/>
-    <rect x="620" y="16" width="150" height="132" fill="url(#scrim)"/>
-    <text x="636" y="86" fill="#F8F8FC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="500">Frosted glass</text>
-    <rect x="742" y="71" width="2" height="20" fill="#FFFFFF"/>
-    <g transform="translate(758, 68)" filter="url(#soft-shadow)">
-      <rect x="0" y="0" width="48" height="26" rx="13" fill="url(#frost-pill)" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="1.1"/>
-      <line x1="12" y1="1.6" x2="36" y2="1.6" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="1" stroke-linecap="round"/>
-      <text x="24" y="17.2" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700">96</text>
-    </g>
+  <g transform="translate(20, 224)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">
+    <rect x="0" y="0" width="76" height="24" rx="12" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.55"/>
+    <text x="38" y="15.8" text-anchor="middle" fill="#F4C472">Amber</text>
+
+    <rect x="84" y="0" width="84" height="24" rx="12" fill="#1C1C1F" stroke="#EDEDED" stroke-opacity="0.16"/>
+    <text x="126" y="15.8" text-anchor="middle" fill="#EDEDED">Graphite</text>
+
+    <rect x="176" y="0" width="72" height="24" rx="12" fill="#F6F3EC" stroke="#1F1B16" stroke-opacity="0.18"/>
+    <text x="212" y="15.8" text-anchor="middle" fill="#1F1B16">Paper</text>
+
+    <rect x="256" y="0" width="76" height="24" rx="12" fill="#12201A" stroke="#4CC38A" stroke-opacity="0.50"/>
+    <text x="294" y="15.8" text-anchor="middle" fill="#94E8B8">Forest</text>
   </g>
-  <rect x="620" y="16" width="284" height="132" rx="11" stroke="#FFFFFF" stroke-opacity="0.10"/>
-  <text x="624" y="174" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Live Frosted Glass</text>
-  <text x="624" y="192" fill="#8E8E94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Real behind-pill blur, vibrancy &amp; specular rim</text>
+
+  <!-- ============================================================ -->
+  <!-- RIGHT ASYMMETRIC PANEL (308px): Genuine Frosted Glass        -->
+  <!-- ============================================================ -->
+  <g clip-path="url(#glass-stage-clip)">
+    <rect x="596" y="16" width="308" height="156" fill="url(#architectural-bg)"/>
+    <!-- Crisp diagonal warm brass + slate-blue light seam crossing DIRECTLY through the center of the pill at x=795 -->
+    <polygon points="772,16 850,16 770,172 692,172" fill="#C99A5B" fill-opacity="0.50"/>
+    <polygon points="850,16 904,16 832,172 770,172" fill="#6888A8" fill-opacity="0.34"/>
+    <line x1="596" y1="120" x2="904" y2="120" stroke="#EDEDED" stroke-opacity="0.10"/>
+
+    <!-- Natural text sitting tightly before caret -->
+    <text x="616" y="99" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="400">Frosted glass beside</text>
+    <rect x="750" y="84" width="2" height="20" rx="1" fill="#EDEDED"/>
+
+    <!-- Soft neutral drop shadow -->
+    <rect x="768" y="80" width="54" height="28" rx="14" fill="#000000" fill-opacity="0.24" filter="url(#neutral-shadow)"/>
+
+    <!-- REAL frosted glass interior: same light seam blurred by feGaussianBlur clipped inside the pill -->
+    <g clip-path="url(#glass-pill-clip)">
+      <g filter="url(#real-frost-blur)">
+        <rect x="596" y="16" width="308" height="156" fill="url(#architectural-bg)"/>
+        <polygon points="772,16 850,16 770,172 692,172" fill="#E0B67A" fill-opacity="0.72"/>
+        <polygon points="850,16 904,16 832,172 770,172" fill="#82A6C8" fill-opacity="0.54"/>
+      </g>
+      <rect x="768" y="80" width="54" height="28" fill="#141518" fill-opacity="0.34"/>
+      <line x1="780" y1="81" x2="810" y2="81" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="1" stroke-linecap="round"/>
+    </g>
+
+    <!-- Frosted pill rim + optically centered digits -->
+    <rect x="768.5" y="80.5" width="53" height="27" rx="13.5" stroke="#FFFFFF" stroke-opacity="0.46" stroke-width="1"/>
+    <text x="795" y="99" text-anchor="middle" fill="#F8F8FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600">96</text>
+  </g>
+  <rect x="596.5" y="16.5" width="307" height="155" rx="8" stroke="#EDEDED" stroke-opacity="0.08"/>
+
+  <!-- Right caption + 4 Glass presets (LOCKED to exact same baselines y=196, 214, 224!) -->
+  <text x="600" y="196" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="500">Frosted glassmorphism</text>
+  <text x="600" y="214" fill="#85858B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400">Blurs live desktop pixels behind the pill</text>
+
+  <g transform="translate(600, 224)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="500">
+    <rect x="0" y="0" width="68" height="24" rx="12" fill="#23252A" stroke="#FFFFFF" stroke-opacity="0.22"/>
+    <text x="34" y="15.8" text-anchor="middle" fill="#EDEDED">Smoke</text>
+
+    <rect x="76" y="0" width="52" height="24" rx="12" fill="#DCE4F0" fill-opacity="0.88" stroke="#FFFFFF" stroke-opacity="0.55"/>
+    <text x="102" y="15.8" text-anchor="middle" fill="#181A1F">Ice</text>
+
+    <rect x="136" y="0" width="76" height="24" rx="12" fill="#26282C" fill-opacity="0.65" stroke="#FFFFFF" stroke-opacity="0.34"/>
+    <text x="174" y="15.8" text-anchor="middle" fill="#EDEDED">Clear lens</text>
+
+    <rect x="220" y="0" width="84" height="24" rx="12" fill="#35291C" stroke="#F6D49C" stroke-opacity="0.38"/>
+    <text x="262" y="15.8" text-anchor="middle" fill="#FCE8C4">Warm frost</text>
+  </g>
 </svg>

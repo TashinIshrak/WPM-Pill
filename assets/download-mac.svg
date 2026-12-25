@@ -1,34 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="272" height="72" viewBox="0 0 272 72" fill="none" role="img" aria-label="Download WPMPill for macOS">
-  <defs>
-    <linearGradient id="mac-bg" x1="0" y1="0" x2="0" y2="72" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1E1E21"/>
-      <stop offset="100%" stop-color="#131315"/>
-    </linearGradient>
-    <linearGradient id="mac-badge" x1="14" y1="14" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2B2216"/>
-      <stop offset="100%" stop-color="#1E1810"/>
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="56" viewBox="0 0 248 56" fill="none" role="img" aria-label="Download WPMPill for macOS">
+  <!-- Flat graphite button surface with quiet neutral hairline -->
+  <rect x="0.5" y="0.5" width="247" height="55" rx="10" fill="#19191B" stroke="#EDEDED" stroke-opacity="0.10"/>
 
-  <!-- Card body -->
-  <rect x="1" y="1" width="270" height="70" rx="14" fill="url(#mac-bg)" stroke="#332B20" stroke-width="1.2"/>
-  <line x1="16" y1="1.6" x2="256" y2="1.6" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1"/>
-
-  <!-- Left Apple icon badge -->
-  <rect x="14" y="14" width="44" height="44" rx="10" fill="url(#mac-badge)" stroke="#E2A44D" stroke-opacity="0.38" stroke-width="1"/>
-  <g transform="translate(24, 23.5)" fill="#E2A44D">
+  <!-- Apple mark in primary text role (centered at x=24, y=28) -->
+  <g transform="translate(15, 18.5) scale(0.76)" fill="#EDEDED">
     <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
   </g>
 
-  <!-- Typography -->
-  <text x="72" y="25" fill="#A1A1A6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.3">DOWNLOAD FOR</text>
-  <text x="72" y="45" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="-0.3">macOS</text>
-  <text x="72" y="59" fill="#82828A" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="9.5">Universal DMG · Apple/Intel</text>
+  <!-- Sentence-case label + quiet tabular meta (optically centered at x=44) -->
+  <text x="44" y="25.5" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500">Download for macOS</text>
+  <text x="44" y="41.5" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11" font-weight="400">Universal DMG · 769 KB</text>
 
-  <!-- Right download arrow -->
-  <g stroke="#E2A44D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="244" y1="27" x2="244" y2="39"/>
-    <polyline points="239.5,35 244,39.5 248.5,35"/>
-    <line x1="238" y1="44" x2="250" y2="44"/>
+  <!-- Quiet 16x16 1.5px stroke download icon in muted role -->
+  <g stroke="#85858B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="224" y1="21" x2="224" y2="30.5"/>
+    <polyline points="220.5,27.5 224,31 227.5,27.5"/>
+    <line x1="219" y1="35" x2="229" y2="35"/>
   </g>
 </svg>
