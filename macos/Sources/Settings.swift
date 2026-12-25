@@ -143,6 +143,11 @@ final class AppSettings: Codable {
     var followSmoothness: Int = 100                // 0..100 %
     var fallbackToMouse: Bool = true
     var startMinimized: Bool = false
+    private var _autoUpdateEnabled: Bool?
+    var autoUpdateEnabled: Bool {
+        get { _autoUpdateEnabled ?? true }
+        set { _autoUpdateEnabled = newValue }
+    }
 
     enum CodingKeys: String, CodingKey {
         case settingsVersion
@@ -154,6 +159,7 @@ final class AppSettings: Codable {
         case bubbleDurationSeconds, fadeOutSeconds, holdWpmWhileLingering, hideInPasswordFields
         case shakeEnabled, shakeWpmThreshold, shakeIntensityPercent
         case position, offsetX, offsetY, followSmoothness, fallbackToMouse, startMinimized
+        case _autoUpdateEnabled = "autoUpdateEnabled"
     }
 
     init() {}
@@ -219,6 +225,7 @@ final class AppSettings: Codable {
         followSmoothness = d.followSmoothness
         fallbackToMouse = d.fallbackToMouse
         startMinimized = d.startMinimized
+        autoUpdateEnabled = d.autoUpdateEnabled
 
         notifyChanged()
         save()

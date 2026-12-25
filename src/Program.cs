@@ -96,6 +96,7 @@ namespace LiveWPM
     internal sealed class LiveWpmAppContext : ApplicationContext
     {
         private readonly AppSettings _settings;
+        private readonly AutoUpdater _updater;
         private readonly WpmTracker _wpm;
         private readonly CaretTracker _caret;
         private readonly PillOverlay _pill;
@@ -111,7 +112,9 @@ namespace LiveWPM
         private int _lastLiveWpm = 0;
         private bool _highPrecisionActive = false;
         private bool _loopRunning = false;
+        private bool _updateBalloonShown = false;
         private ToolStripMenuItem _pauseItem;
+        private ToolStripMenuItem _restartUpdateItem;
         private SettingsForm _settingsForm;
 
         [DllImport("winmm.dll")]
@@ -131,11 +134,13 @@ namespace LiveWPM
         {
             _showEvent = showEvent;
             _settings = AppSettings.Load();
+            _updater = new AutoUpdater();
             _wpm = new WpmTracker(_settings);
             _caret = new CaretTracker();
             _pill = new PillOverlay();
             _pill.EnsureHandleCreated();
 
+            _updater.StateChanged += OnUpdaterStateChanged;
             _wpm.TypingActivity += OnTypingWake;
             _wpm.Start();
             _caret.Start();
@@ -154,6 +159,13 @@ namespace LiveWPM
                     ShowSettingsWindow();
             };
             _tray.DoubleClick += delegate { ShowSettingsWindow(); };
+            _tray.BalloonTipClicked += delegate
+            {
+                if (_updater.Status == UpdateStatus.ReadyToRestart)
+                    _updater.ApplyUpdateAndRestart(ExitApp);
+                else
+                    ShowSettingsWindow();
+            };
 
             // Event-driven 120Hz animation timer: STOPPED completely when idle (0.00% idle CPU!)
             _frameTimer = new System.Windows.Forms.Timer { Interval = 8 };
@@ -170,6 +182,11 @@ namespace LiveWPM
             else
             {
                 TrimWorkingSet();
+            }
+
+            if (_settings.AutoUpdateEnabled)
+            {
+                _updater.CheckInBackground(true);
             }
         }
 
@@ -259,6 +276,41 @@ namespace LiveWPM
             catch { }
         }
 
+        private void OnUpdaterStateChanged()
+        {
+            if (_exiting) return;
+            Action apply = delegate
+            {
+                if (_exiting) return;
+                bool ready = _updater.Status == UpdateStatus.ReadyToRestart;
+                if (_restartUpdateItem != null)
+                {
+                    _restartUpdateItem.Visible = ready;
+                    if (ready)
+                        _restartUpdateItem.Text = "Restart to apply " + (_updater.LatestTag ?? "update");
+                }
+                if (ready && !_updateBalloonShown)
+                {
+                    _updateBalloonShown = true;
+                    _tray.Text = "WPMPill updated to " + (_updater.LatestTag ?? "latest") + " — Click to restart";
+                    try
+                    {
+                        _tray.ShowBalloonTip(
+                            6000,
+                            "WPMPill updated to " + (_updater.LatestTag ?? "latest"),
+                            "This app has been updated. Click here to restart.",
+                            ToolTipIcon.Info);
+                    }
+                    catch { }
+                }
+                if (_settingsForm != null && !_settingsForm.IsDisposed)
+                    _settingsForm.UpdateStatusUi();
+            };
+
+            if (_pill.IsHandleCreated)
+                _pill.BeginInvoke(apply);
+        }
+
         private void ShowSettingsWindow()
         {
             if (_exiting) return;
@@ -266,6 +318,7 @@ namespace LiveWPM
             {
                 _settingsForm = new SettingsForm(
                     _settings,
+                    _updater,
                     _trayIcon,
                     TogglePause,
                     ExitApp,
@@ -298,6 +351,14 @@ namespace LiveWPM
                 ShowImageMargin = false
             };
 
+            _restartUpdateItem = new ToolStripMenuItem("Restart to apply update", null, delegate
+            {
+                _updater.ApplyUpdateAndRestart(ExitApp);
+            }) { Visible = false };
+            _restartUpdateItem.Font = new Font(_restartUpdateItem.Font, FontStyle.Bold);
+            _restartUpdateItem.ForeColor = UiPalette.Accent;
+            menu.Items.Add(_restartUpdateItem);
+
             var openItem = new ToolStripMenuItem("Open Settings", null, delegate { ShowSettingsWindow(); });
             openItem.Font = new Font(openItem.Font, FontStyle.Bold);
             menu.Items.Add(openItem);
@@ -305,6 +366,12 @@ namespace LiveWPM
 
             _pauseItem = new ToolStripMenuItem("Pause", null, delegate { TogglePause(); });
             menu.Items.Add(_pauseItem);
+
+            var checkUpdateItem = new ToolStripMenuItem("Check for update", null, delegate
+            {
+                _updater.CheckInBackground(true);
+            });
+            menu.Items.Add(checkUpdateItem);
             menu.Items.Add(new ToolStripSeparator());
 
             var brandItem = new ToolStripMenuItem("TashinsMotion · Linktree", null, delegate { SettingsForm.OpenUrl(SettingsForm.LinktreeUrl); });

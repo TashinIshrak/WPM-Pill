@@ -20,6 +20,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
 
     let window: NSWindow
     private let settings: AppSettings
+    private let updater: AutoUpdater
     private let togglePauseCallback: () -> Void
     private let exitCallback: () -> Void
     private let liveWpmProvider: () -> Int
@@ -34,6 +35,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     private var sampleSpeedSeg: SegmentedControl!
     private var sandboxField: NSTextField!
     private var statusBtn: FlatButton!
+    private var sidebarUpdateBtn: FlatButton?
+    private var updateStatusLbl: NSTextField?
+    private var checkUpdateBtn: FlatButton?
     private var accessibilityBtn: FlatButton?
 
     private var previewSampleWpm = 84
@@ -43,12 +47,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
 
     init(
         settings: AppSettings,
+        updater: AutoUpdater,
         togglePauseCallback: @escaping () -> Void,
         exitCallback: @escaping () -> Void,
         liveWpmProvider: @escaping () -> Int,
         onClosed: @escaping () -> Void
     ) {
         self.settings = settings
+        self.updater = updater
         self.togglePauseCallback = togglePauseCallback
         self.exitCallback = exitCallback
         self.liveWpmProvider = liveWpmProvider
@@ -111,6 +117,41 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         btn.isHidden = trusted
     }
 
+    func updateStatusUi() {
+        let ready = updater.status == .readyToRestart
+        let busy = updater.status == .checking || updater.status == .downloading
+
+        if let sb = sidebarUpdateBtn {
+            sb.isHidden = !ready
+            if ready {
+                sb.title = "Updated · Restart"
+                sb.rightMeta = updater.latestTag ?? ""
+                sb.toolTip = "This app has been updated. Click to restart."
+            }
+            sb.needsDisplay = true
+        }
+
+        if let lbl = updateStatusLbl {
+            lbl.stringValue = updater.statusMessage
+            lbl.textColor = ready ? UiPalette.accent : UiPalette.textSecondary
+        }
+
+        if let btn = checkUpdateBtn {
+            if ready {
+                btn.title = "Click to restart"
+                btn.textColor = UiPalette.accent
+                btn.hoverTextColor = UiPalette.accentHover
+                btn.swatchColor = UiPalette.accent
+            } else {
+                btn.title = busy ? "Checking..." : "Check for update"
+                btn.textColor = UiPalette.textPrimary
+                btn.hoverTextColor = UiPalette.accent
+                btn.swatchColor = nil
+            }
+            btn.needsDisplay = true
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
         previewTimer?.invalidate()
         previewTimer = nil
@@ -161,6 +202,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         for sync in syncActions { sync() }
         updatePauseBadge()
         updateAccessibilityBadge()
+        updateStatusUi()
         stageView.needsDisplay = true
         syncingControls = false
     }
@@ -230,6 +272,22 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             sidebar.addSubview(item)
             navItems.append(item)
         }
+
+        let sbUpdate = FlatButton(frame: NSRect(x: 16, y: 376, width: 176, height: 36))
+        sbUpdate.title = "Updated · Restart"
+        sbUpdate.rightMeta = ""
+        sbUpdate.leftAlign = true
+        sbUpdate.swatchColor = UiPalette.accent
+        sbUpdate.textColor = UiPalette.accent
+        sbUpdate.hoverTextColor = UiPalette.accentHover
+        sbUpdate.cornerRadius = 8
+        sbUpdate.isHidden = true
+        sbUpdate.onClick = { [weak self] in
+            guard let self = self else { return }
+            self.updater.applyUpdateAndRestart(exitCurrentApp: self.exitCallback)
+        }
+        sidebarUpdateBtn = sbUpdate
+        sidebar.addSubview(sbUpdate)
 
         sidebar.addSubview(UiDraw.makeLabel(
             Self.brandName,
@@ -869,11 +927,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     private func buildPositionTab(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> FlippedView {
         let page = createPage(left: left, top: top, width: width, height: height)
 
-        let posGroup = RuledGroup(frame: NSRect(x: 0, y: 0, width: width, height: 232))
+        let posGroup = RuledGroup(frame: NSRect(x: 0, y: 0, width: width, height: 208))
         posGroup.title = "Cursor placement"
-        posGroup.dividerYs = [76, 114, 152, 190]
+        posGroup.dividerYs = [68, 102, 136, 170]
 
-        let anchorSeg = SegmentedControl(frame: NSRect(x: 16, y: 38, width: width - 32, height: 28))
+        let anchorSeg = SegmentedControl(frame: NSRect(x: 16, y: 34, width: width - 32, height: 26))
         anchorSeg.items = ["Right", "Above-right", "Below-right", "Left", "Above", "Below"]
         anchorSeg.onSelectedIndexChanged = { [weak self] idx in
             self?.settings.position = PillPosition(rawValue: idx) ?? .right
@@ -885,33 +943,32 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         }
         posGroup.addSubview(anchorSeg)
 
-        _ = addSliderRow(to: posGroup, label: "Horizontal offset", y: 84, min: -20, max: 48, step: 1,
+        _ = addSliderRow(to: posGroup, label: "Horizontal offset", y: 74, min: -20, max: 48, step: 1,
             getter: { Double(self.settings.offsetX) },
             setter: { self.settings.offsetX = Int(round($0)); self.settings.notifyChanged(); self.settings.save() },
             formatter: { "\(Int(round($0))) px" })
 
-        _ = addSliderRow(to: posGroup, label: "Vertical offset", y: 122, min: -32, max: 32, step: 1,
+        _ = addSliderRow(to: posGroup, label: "Vertical offset", y: 108, min: -32, max: 32, step: 1,
             getter: { Double(self.settings.offsetY) },
             setter: { self.settings.offsetY = Int(round($0)); self.settings.notifyChanged(); self.settings.save() },
             formatter: { "\(Int(round($0))) px" })
 
-        _ = addSliderRow(to: posGroup, label: "Follow smoothness", y: 160, min: 0, max: 100, step: 5,
+        _ = addSliderRow(to: posGroup, label: "Follow smoothness", y: 142, min: 0, max: 100, step: 5,
             getter: { Double(self.settings.followSmoothness) },
             setter: { self.settings.followSmoothness = Int(round($0)); self.settings.notifyChanged(); self.settings.save() },
             formatter: { Int(round($0)) == 0 ? "Instant" : "\(Int(round($0)))%" })
 
-        addToggleRow(to: posGroup, label: "Follow mouse if caret hidden", subtitle: nil, y: 202,
+        addToggleRow(to: posGroup, label: "Follow mouse if caret hidden", subtitle: nil, y: 180,
             getter: { self.settings.fallbackToMouse },
             setter: { self.settings.fallbackToMouse = $0; self.settings.notifyChanged(); self.settings.save() })
 
         page.addSubview(posGroup)
 
-        // Group 2: Application (y=248, h=116)
-        let appGroup = RuledGroup(frame: NSRect(x: 0, y: 248, width: width, height: 116))
-        appGroup.title = "Application"
-        appGroup.dividerYs = [74]
+        // Group 2: Application & Updates (y=218, h=158 -> ends at 376)
+        let appGroup = RuledGroup(frame: NSRect(x: 0, y: 218, width: width, height: 158))
+        appGroup.title = "Application and updates"
+        appGroup.dividerYs = [68, 106]
 
-        // Quiet Accessibility permission grant pill in group header (only visible when permission isn't granted yet)
         let accBtn = FlatButton(frame: NSRect(x: width - 204, y: 6, width: 188, height: 22))
         accBtn.title = "Grant Accessibility access"
         accBtn.swatchColor = UiPalette.accent
@@ -928,28 +985,58 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         accessibilityBtn = accBtn
         appGroup.addSubview(accBtn)
 
-        addToggleRow(to: appGroup, label: "Start at login", subtitle: "Launches quietly in the menu bar at sign-in", y: 36,
-            getter: { AppSettings.isLaunchAtLoginEnabled() },
-            setter: { AppSettings.setLaunchAtLogin($0) })
+        addTwoToggleRow(to: appGroup, y: 38,
+            label1: "Start at login", get1: { AppSettings.isLaunchAtLoginEnabled() }, set1: { AppSettings.setLaunchAtLogin($0) },
+            label2: "Start minimized", get2: { self.settings.startMinimized }, set2: { self.settings.startMinimized = $0; self.settings.save() })
 
-        addToggleRow(to: appGroup, label: "Start minimized to menu bar", subtitle: nil, y: 84,
-            getter: { self.settings.startMinimized },
-            setter: { self.settings.startMinimized = $0; self.settings.save() })
+        addToggleRow(to: appGroup, label: "Automatic updates", subtitle: nil, y: 78,
+            getter: { self.settings.autoUpdateEnabled },
+            setter: {
+                self.settings.autoUpdateEnabled = $0
+                self.settings.save()
+                if $0 { self.updater.checkInBackground(autoDownload: true) }
+            })
+
+        let statusLbl = UiDraw.makeLabel(
+            updater.statusMessage,
+            frame: NSRect(x: 16, y: 123, width: width - 196, height: 18),
+            font: UiFonts.sans(11.5),
+            color: UiPalette.textSecondary
+        )
+        statusLbl.lineBreakMode = .byTruncatingTail
+        updateStatusLbl = statusLbl
+        appGroup.addSubview(statusLbl)
+
+        let updBtn = FlatButton(frame: NSRect(x: width - 172, y: 117, width: 156, height: 28))
+        updBtn.title = "Check for update"
+        updBtn.textColor = UiPalette.textPrimary
+        updBtn.hoverTextColor = UiPalette.accent
+        updBtn.cornerRadius = 7
+        updBtn.onClick = { [weak self] in
+            guard let self = self else { return }
+            if self.updater.status == .readyToRestart {
+                self.updater.applyUpdateAndRestart(exitCurrentApp: self.exitCallback)
+            } else if self.updater.status != .checking && self.updater.status != .downloading {
+                self.updater.checkInBackground(autoDownload: true)
+            }
+        }
+        checkUpdateBtn = updBtn
+        appGroup.addSubview(updBtn)
 
         page.addSubview(appGroup)
 
-        // Group 3: About TashinsMotion + Social links (y=380, h=64)
-        let aboutGroup = RuledGroup(frame: NSRect(x: 0, y: 380, width: width, height: 64))
+        // Group 3: About TashinsMotion + Social links (y=386, h=58 -> ends at 444 <= 448)
+        let aboutGroup = RuledGroup(frame: NSRect(x: 0, y: 386, width: width, height: 58))
         aboutGroup.title = ""
 
         aboutGroup.addSubview(UiDraw.makeLabel(
             "Made by \(Self.brandName)",
-            frame: NSRect(x: 16, y: 14, width: 220, height: 18),
+            frame: NSRect(x: 16, y: 11, width: 220, height: 18),
             font: UiFonts.sans(12.8, weight: .semibold),
             color: UiPalette.textPrimary
         ))
 
-        let linkSub = ClickableLabel(frame: NSRect(x: 16, y: 34, width: 200, height: 16))
+        let linkSub = ClickableLabel(frame: NSRect(x: 16, y: 31, width: 200, height: 16))
         linkSub.text = "linktr.ee/tashinsmotion"
         linkSub.font = UiFonts.mono(10.8)
         linkSub.normalColor = UiPalette.textMuted
@@ -957,7 +1044,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         linkSub.onClick = { Self.openUrl(Self.linktreeUrl) }
         aboutGroup.addSubview(linkSub)
 
-        let linktreeBtn = FlatButton(frame: NSRect(x: width - 314, y: 17, width: 104, height: 30))
+        let linktreeBtn = FlatButton(frame: NSRect(x: width - 314, y: 14, width: 104, height: 30))
         linktreeBtn.title = "Linktree \u{2197}"
         linktreeBtn.textColor = UiPalette.accent
         linktreeBtn.hoverTextColor = UiPalette.accentHover
@@ -965,7 +1052,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         linktreeBtn.onClick = { Self.openUrl(Self.linktreeUrl) }
         aboutGroup.addSubview(linktreeBtn)
 
-        addSocialRow(to: aboutGroup, startX: width - 202, y: 17, btnW: 34, btnH: 30, gap: 4)
+        addSocialRow(to: aboutGroup, startX: width - 202, y: 14, btnW: 34, btnH: 30, gap: 4)
         page.addSubview(aboutGroup)
         return page
     }

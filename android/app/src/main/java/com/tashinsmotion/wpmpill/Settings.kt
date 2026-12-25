@@ -120,6 +120,7 @@ class AppSettings {
     var followSmoothness: Int = 100
     var freeXFraction: Float = 0.80f
     var freeYFraction: Float = 0.45f
+    var autoUpdateEnabled: Boolean = true
 
     fun applyPreset(name: String) {
         when (name) {
@@ -279,6 +280,7 @@ class AppSettings {
         followSmoothness = d.followSmoothness
         freeXFraction = d.freeXFraction
         freeYFraction = d.freeYFraction
+        autoUpdateEnabled = d.autoUpdateEnabled
     }
 
     fun clampAll() {
@@ -443,6 +445,7 @@ object SettingsStore {
         s.followSmoothness = p.getInt("followSmoothness", s.followSmoothness)
         s.freeXFraction = p.getFloat("freeXFraction", s.freeXFraction)
         s.freeYFraction = p.getFloat("freeYFraction", s.freeYFraction)
+        s.autoUpdateEnabled = p.getBoolean("autoUpdateEnabled", true)
 
         s.clampAll()
         return s
@@ -501,6 +504,7 @@ object SettingsStore {
             .putInt("followSmoothness", s.followSmoothness)
             .putFloat("freeXFraction", s.freeXFraction)
             .putFloat("freeYFraction", s.freeYFraction)
+            .putBoolean("autoUpdateEnabled", s.autoUpdateEnabled)
             .apply()
     }
 }

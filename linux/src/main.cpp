@@ -1,3 +1,4 @@
+#include "auto_updater.hpp"
 #include "font_library.hpp"
 #include "input_caret_engine.hpp"
 #include "pill_overlay.hpp"
@@ -16,14 +17,40 @@ namespace {
 struct AppRuntime {
     GtkApplication* app = nullptr;
     AppSettings settings;
+    std::unique_ptr<AutoUpdater> updater;
     std::unique_ptr<WpmTracker> tracker;
     std::unique_ptr<InputCaretEngine> input;
     std::unique_ptr<PillOverlay> overlay;
     std::unique_ptr<SettingsWindow> settingsWin;
     GtkStatusIcon* trayIcon = nullptr;
     GtkWidget* trayMenu = nullptr;
+    GtkWidget* restartUpdateItem = nullptr;
     GtkWidget* pauseItem = nullptr;
     bool initialized = false;
+
+    void quitApp() {
+        if (app) g_application_quit(G_APPLICATION(app));
+    }
+
+    void onUpdaterStateChanged() {
+        const bool ready = updater && updater->status() == UpdateStatus::ReadyToRestart;
+        if (restartUpdateItem) {
+            if (ready) {
+                std::string label = "Restart to apply " + updater->latestTag();
+                gtk_menu_item_set_label(GTK_MENU_ITEM(restartUpdateItem), label.c_str());
+                gtk_widget_show(restartUpdateItem);
+            } else {
+                gtk_widget_hide(restartUpdateItem);
+            }
+        }
+        if (ready && trayIcon) {
+            std::string tip = "WPMPill updated to " + updater->latestTag() + " — Click to restart";
+            gtk_status_icon_set_tooltip_text(trayIcon, tip.c_str());
+        }
+        if (settingsWin) {
+            settingsWin->syncUpdateUi();
+        }
+    }
 
     void setPaused(bool paused) {
         settings.paused = paused;
@@ -44,6 +71,7 @@ struct AppRuntime {
             settingsWin = std::make_unique<SettingsWindow>(
                 app,
                 settings,
+                *updater,
                 *tracker,
                 [this]() {
                     // Defer destruction safely to idle so GTK finishes window destroy cleanly
@@ -56,7 +84,8 @@ struct AppRuntime {
                         this
                     );
                 },
-                [this](bool p) { setPaused(p); }
+                [this](bool p) { setPaused(p); },
+                [this]() { quitApp(); }
             );
         }
         settingsWin->present();
@@ -97,11 +126,22 @@ struct AppRuntime {
         gtk_status_icon_set_tooltip_text(trayIcon, "WPMPill — Live typing speed");
 
         trayMenu = gtk_menu_new();
+        restartUpdateItem = gtk_menu_item_new_with_label("Restart to apply update");
+        gtk_widget_set_no_show_all(restartUpdateItem, TRUE);
         GtkWidget* openItem = gtk_menu_item_new_with_label("Open Settings");
         pauseItem = gtk_menu_item_new_with_label("Pause WPMPill");
+        GtkWidget* checkUpdateItem = gtk_menu_item_new_with_label("Check for update");
         GtkWidget* sep = gtk_separator_menu_item_new();
         GtkWidget* quitItem = gtk_menu_item_new_with_label("Quit WPMPill");
 
+        g_signal_connect(
+            restartUpdateItem, "activate",
+            G_CALLBACK(+[](GtkMenuItem*, gpointer d) {
+                auto* rt = static_cast<AppRuntime*>(d);
+                if (rt->updater) rt->updater->applyUpdateAndRestart([rt]() { rt->quitApp(); });
+            }),
+            this
+        );
         g_signal_connect(
             openItem, "activate",
             G_CALLBACK(+[](GtkMenuItem*, gpointer d) { static_cast<AppRuntime*>(d)->openSettings(); }),
@@ -116,16 +156,25 @@ struct AppRuntime {
             this
         );
         g_signal_connect(
-            quitItem, "activate",
+            checkUpdateItem, "activate",
             G_CALLBACK(+[](GtkMenuItem*, gpointer d) {
                 auto* rt = static_cast<AppRuntime*>(d);
-                g_application_quit(G_APPLICATION(rt->app));
+                if (rt->updater) rt->updater->checkInBackground(true);
+            }),
+            this
+        );
+        g_signal_connect(
+            quitItem, "activate",
+            G_CALLBACK(+[](GtkMenuItem*, gpointer d) {
+                static_cast<AppRuntime*>(d)->quitApp();
             }),
             this
         );
 
+        gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), restartUpdateItem);
         gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), openItem);
         gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), pauseItem);
+        gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), checkUpdateItem);
         gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), sep);
         gtk_menu_shell_append(GTK_MENU_SHELL(trayMenu), quitItem);
         gtk_widget_show_all(trayMenu);
@@ -154,9 +203,12 @@ struct AppRuntime {
 
         FontLibrary::registerBundledFonts();
         settings = AppSettings::load();
+        updater = std::make_unique<AutoUpdater>();
         tracker = std::make_unique<WpmTracker>(settings);
         input = std::make_unique<InputCaretEngine>(settings, *tracker);
         overlay = std::make_unique<PillOverlay>(settings, *tracker, *input);
+
+        updater->onStateChanged = [this]() { onUpdaterStateChanged(); };
 
         // Marshal wake() from XInput2 worker thread onto GLib main loop safely
         tracker->onTypingActivity = [this]() {
@@ -172,6 +224,10 @@ struct AppRuntime {
 
         setupTrayIcon();
         input->start();
+
+        if (settings.autoUpdateEnabled) {
+            updater->checkInBackground(true);
+        }
     }
 
     void shutdown() {
@@ -180,6 +236,7 @@ struct AppRuntime {
         overlay.reset();
         input.reset();
         tracker.reset();
+        updater.reset();
         if (trayMenu) {
             gtk_widget_destroy(trayMenu);
             trayMenu = nullptr;

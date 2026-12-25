@@ -102,6 +102,7 @@ namespace LiveWPM
         public int FollowSmoothness = 100;        // 0 (instant) .. 100 (silky glide, default 100)
         public bool FallbackToMouse = true;
         public bool StartMinimized = false;
+        public bool AutoUpdateEnabled = true;
 
         public event Action Changed;
 
@@ -168,6 +169,7 @@ namespace LiveWPM
             FollowSmoothness = d.FollowSmoothness;
             FallbackToMouse = d.FallbackToMouse;
             StartMinimized = d.StartMinimized;
+            AutoUpdateEnabled = d.AutoUpdateEnabled;
 
             NotifyChanged();
             Save();
@@ -392,6 +394,7 @@ namespace LiveWPM
                         case "FollowSmoothness": if (int.TryParse(v, out iv)) s.FollowSmoothness = Clamp(iv, 0, 100); break;
                         case "FallbackToMouse": if (bool.TryParse(v, out bv)) s.FallbackToMouse = bv; break;
                         case "StartMinimized": if (bool.TryParse(v, out bv)) s.StartMinimized = bv; break;
+                        case "AutoUpdateEnabled": if (bool.TryParse(v, out bv)) s.AutoUpdateEnabled = bv; break;
                     }
                 }
 
@@ -469,6 +472,7 @@ namespace LiveWPM
                 sb.AppendLine("FollowSmoothness=" + FollowSmoothness);
                 sb.AppendLine("FallbackToMouse=" + FallbackToMouse);
                 sb.AppendLine("StartMinimized=" + StartMinimized);
+                sb.AppendLine("AutoUpdateEnabled=" + AutoUpdateEnabled);
 
                 File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
             }

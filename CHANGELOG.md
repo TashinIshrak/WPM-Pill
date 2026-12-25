@@ -2,6 +2,11 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.7.0] — 2026-12-25
+### Added
+- **Automatic GitHub Updates (All 4 Platforms)**: Zero-rate-limit background update checks with SHA-256 checksum verification across Windows, macOS, Linux (atomic AppImage swap), and Android (`FileProvider` PackageInstaller handoff) — displays a clean *"This app has been updated — Click to restart"* banner plus a dedicated *Check for update* section and toggle in *Position and app*.
+- **Portable Linux AppImage (`WPMPill-Linux.AppImage`)**: Primary portable Linux download with regenerated **Download for Linux** button SVG (`AppImage · Portable`), keeping `.deb` and `.tar.gz` as secondary release assets.
+
 ## [v1.6.0] — 2026-12-25
 ### Added
 - Native **Linux** application (`WPMPill-Linux.deb` & portable `WPMPill-Linux.tar.gz`) written in C++17 + GTK3 + Cairo + Pango + XInput2 + AT-SPI2 with 100% feature parity (bundled **DM Sans** via Fontconfig, searchable system fonts, 120 Hz critically damped spring, separated Solid & Glass presets, live frosted preview stage, autostart `.desktop`, tray icon, `0%` idle CPU, zero keylogging).
