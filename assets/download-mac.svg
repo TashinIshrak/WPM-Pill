@@ -9,7 +9,7 @@
 
   <!-- Sentence-case label + quiet tabular meta (optically centered at x=44) -->
   <text x="44" y="25.5" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500">Download for macOS</text>
-  <text x="44" y="41.5" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11" font-weight="400">Universal DMG · 769 KB</text>
+  <text x="44" y="41.5" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11" font-weight="400">Universal DMG · 761 KB</text>
 
   <!-- Quiet 16x16 1.5px stroke download icon in muted role -->
   <g stroke="#85858B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">

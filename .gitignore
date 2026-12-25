@@ -7,9 +7,13 @@ bin/
 obj/
 dist/
 macos/build/
+linux/build/
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/fonts/
+*.p12
+*.jks
+*.keystore
 .DS_Store

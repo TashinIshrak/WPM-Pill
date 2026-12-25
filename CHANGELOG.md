@@ -2,6 +2,16 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.6.0] — 2026-12-25
+### Added
+- Native **Linux** application (`WPMPill-Linux.deb` & portable `WPMPill-Linux.tar.gz`) written in C++17 + GTK3 + Cairo + Pango + XInput2 + AT-SPI2 with 100% feature parity (bundled **DM Sans** via Fontconfig, searchable system fonts, 120 Hz critically damped spring, separated Solid & Glass presets, live frosted preview stage, autostart `.desktop`, tray icon, `0%` idle CPU, zero keylogging).
+- Unslopped **Download for Linux** button SVG (`assets/download-linux.svg`) and 4-device hardware showcase SVG (`assets/devices-showcase.svg`) showing Windows, macOS, Linux, and Android side by side.
+- Automated 4-platform GitHub Actions release pipeline (`deploy.yml`) + Linux build verification workflow (`ci-linux.yml`), plus persistent Android release keystore support via GitHub Secrets.
+
+### Fixed
+- **Android**: Replaced per-frame `WindowManager.updateViewLayout()` IPC with a hardware-layered GPU `translationX`/`translationY`/`alpha` overlay and off-main-thread `HandlerThread` caret worker for silky 120 Hz tracking without jitter.
+- **macOS**: Added `AXEnhancedUserInterface`/`AXManualAccessibility` activation for Chrome/VS Code/Electron, previous-character-first `AXBoundsForRange`, `AXSelectedTextMarkerRange` for Safari/Notes/Mail/WebAreas, element-frame validation, and primary-screen Cocoa Y-flip.
+
 ## [v1.5.0] — 2026-12-25
 ### Added
 - Native **Android** app (`WPMPill-Android.apk`, pure Kotlin + Canvas + `Choreographer` VSync 60/90/120 Hz, zero framework bloat) with system-wide floating click-through pill (`SYSTEM_ALERT_WINDOW`) and listen-only `AccessibilityService` typing-rhythm tracking across every app and keyboard (Gboard, Samsung Keyboard, SwiftKey, etc.).
