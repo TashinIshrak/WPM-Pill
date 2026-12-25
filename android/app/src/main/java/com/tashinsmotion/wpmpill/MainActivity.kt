@@ -239,10 +239,23 @@ class MainActivity : Activity() {
 
         val brandCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brandCol.addView(TwoToneWordmarkView(this))
+        val subRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val subLink = makeLabel(this, BRAND_NAME, sizeSp = 11.5f, color = UiPalette.textMuted).apply {
             setOnClickListener { openUrl(FACEBOOK_URL) }
         }
-        brandCol.addView(subLink)
+        val verLbl = makeLabel(
+            this,
+            " · ${AutoUpdater.currentVersionTag(this)}",
+            sizeSp = 10.8f,
+            color = UiPalette.textMuted,
+            mono = true
+        )
+        subRow.addView(subLink)
+        subRow.addView(verLbl)
+        brandCol.addView(subRow)
         header.addView(brandCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         statusBtn = FlatButtonView(this, "Active").apply {
@@ -994,7 +1007,7 @@ class MainActivity : Activity() {
         val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val textCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         textCol.addView(makeLabel(this, "Made by $BRAND_NAME", sizeSp = 13.5f, color = UiPalette.textPrimary, bold = true))
-        textCol.addView(makeLabel(this, "linktr.ee/tashinsmotion", sizeSp = 11.5f, color = UiPalette.textMuted, mono = true).apply {
+        textCol.addView(makeLabel(this, "linktr.ee/tashinsmotion · ${AutoUpdater.currentVersionTag(this)}", sizeSp = 11.2f, color = UiPalette.textMuted, mono = true).apply {
             setOnClickListener { openUrl(LINKTREE_URL) }
         })
         topRow.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

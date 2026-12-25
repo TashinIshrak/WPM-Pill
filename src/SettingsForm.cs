@@ -322,7 +322,7 @@ namespace LiveWPM
             };
             sidebar.Controls.Add(_sidebarUpdateBtn);
 
-            // Creator social strip above bottom utilities (Linktree, YouTube, Instagram, Website)
+            // Creator social strip above bottom utilities (TashinsMotion on left, live version tag on right)
             var socialLbl = new Label
             {
                 Text = BrandName,
@@ -331,6 +331,16 @@ namespace LiveWPM
                 Left = 20, Top = ClientSize.Height - 156, AutoSize = true
             };
             sidebar.Controls.Add(socialLbl);
+
+            var versionLbl = new Label
+            {
+                Text = AutoUpdater.CurrentVersionTag,
+                Font = new Font("Consolas", 8.0f),
+                ForeColor = UiPalette.TextMuted,
+                TextAlign = ContentAlignment.MiddleRight,
+                Left = 112, Top = ClientSize.Height - 156, Width = 80, Height = 16
+            };
+            sidebar.Controls.Add(versionLbl);
 
             AddSocialRow(sidebar, 16, ClientSize.Height - 134, 32, 30, 4);
 
