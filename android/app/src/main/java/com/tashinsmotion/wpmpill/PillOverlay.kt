@@ -38,9 +38,11 @@ class PillOverlay(private val context: Context) {
     private val container = FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
     private val pillView = PillOverlayView(context).apply {
         setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val containerParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
