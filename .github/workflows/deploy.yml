@@ -1,0 +1,180 @@
+name: Deploy WPMPill (main only)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Auto-bump & Build Windows
+    runs-on: windows-latest
+    # Strictly enforce main branch even if triggered via workflow_dispatch
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      semver: ${{ steps.version.outputs.semver }}
+      tag: ${{ steps.version.outputs.tag }}
+      bumped_sha: ${{ steps.commit.outputs.sha }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Auto-bump package version (Windows + macOS)
+        id: version
+        shell: pwsh
+        run: |
+          $asmPath = 'src/AssemblyInfo.cs'
+          $manifestPath = 'src/app.manifest'
+          $plistPath = 'macos/Info.plist'
+
+          $content = Get-Content -Raw -Path $asmPath
+          if ($content -match 'AssemblyFileVersion\("(\d+)\.(\d+)\.(\d+)(?:\.\d+)?"\)') {
+            $major = [int]$Matches[1]
+            $minor = [int]$Matches[2]
+            $patch = [int]$Matches[3]
+          } else {
+            throw 'Could not parse AssemblyFileVersion from src/AssemblyInfo.cs'
+          }
+
+          $msg = (git log -1 --pretty=%B)
+          if ($msg -match '\[major\]') {
+            $major++; $minor = 0; $patch = 0
+          } elseif ($msg -match '\[minor\]') {
+            $minor++; $patch = 0
+          } else {
+            $patch++
+          }
+
+          $semver = "$major.$minor.$patch"
+          $filever = "$semver.0"
+          $tag = "v$semver"
+
+          # Update src/AssemblyInfo.cs
+          $updatedAsm = $content `
+            -replace 'AssemblyVersion\("[^"]+"\)', "AssemblyVersion(`"$filever`")" `
+            -replace 'AssemblyFileVersion\("[^"]+"\)', "AssemblyFileVersion(`"$filever`")"
+          Set-Content -Path $asmPath -Value $updatedAsm -NoNewline
+
+          # Update src/app.manifest
+          $manifest = Get-Content -Raw -Path $manifestPath
+          $updatedManifest = $manifest -replace '(<assemblyIdentity\s+version=")[^"]+(")', "`${1}$filever`${2}"
+          Set-Content -Path $manifestPath -Value $updatedManifest -NoNewline
+
+          # Update macos/Info.plist
+          if (Test-Path $plistPath) {
+            $plist = Get-Content -Raw -Path $plistPath
+            $plist = $plist -replace '(<key>CFBundleShortVersionString</key>\s*<string>)[^<]+(</string>)', "`${1}$semver`${2}"
+            $plist = $plist -replace '(<key>CFBundleVersion</key>\s*<string>)[^<]+(</string>)', "`${1}$filever`${2}"
+            Set-Content -Path $plistPath -Value $plist -NoNewline
+          }
+
+          "semver=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Auto-bumped version to $tag ($filever)"
+
+      - name: Run main-only Windows deploy script
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\deploy.ps1 -Tag "${{ steps.version.outputs.tag }}"
+
+      - name: Commit bumped versions and Windows binary back to main
+        id: commit
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/AssemblyInfo.cs src/app.manifest macos/Info.plist WPMPill.exe
+          git commit -m "chore: bump version to ${{ steps.version.outputs.tag }} [skip ci]"
+          git push origin main
+          $sha = (git rev-parse HEAD).Trim()
+          "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            WPMPill.exe
+            dist/WPMPill-${{ steps.version.outputs.tag }}.zip
+            dist/WPMPill-${{ steps.version.outputs.tag }}.sha256.txt
+          if-no-files-found: error
+
+  build-macos:
+    name: Build Universal macOS (.app / .dmg / .zip)
+    needs: build-windows
+    runs-on: macos-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout bumped main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build-windows.outputs.bumped_sha }}
+          fetch-depth: 0
+
+      - name: Run main-only macOS deploy script
+        run: |
+          chmod +x macos/build.sh macos/deploy.sh
+          bash macos/deploy.sh "${{ needs.build-windows.outputs.tag }}"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: |
+            dist/WPMPill-macOS.dmg
+            dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.dmg
+            dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.zip
+            dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.sha256.txt
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Unified GitHub Release (Windows + macOS)
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release-assets
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: release-assets
+
+      - name: Flatten release assets
+        run: |
+          mkdir -p release-flat
+          find release-assets -type f -exec cp -t release-flat/ {} +
+          ls -la release-flat
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG..."
+            gh release upload "$TAG" release-flat/* --clobber
+          else
+            echo "Creating new release $TAG..."
+            gh release create "$TAG" release-flat/* \
+              --title "WPMPill $TAG" \
+              --generate-notes
+          fi

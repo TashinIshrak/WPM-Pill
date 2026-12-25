@@ -73,7 +73,7 @@ namespace LiveWPM
             _exitCallback = exitCallback;
             _liveWpmProvider = liveWpmProvider;
 
-            Text = "LiveWPM — " + BrandName;
+            Text = "WPMPill — " + BrandName;
             Icon = appIcon;
             BackColor = UiPalette.Canvas;
             ForeColor = UiPalette.TextPrimary;
@@ -174,13 +174,14 @@ namespace LiveWPM
             };
             Controls.Add(sidebar);
 
-            // Flat geometric wordmark + TashinsMotion creator attribution link
-            var wordmark = new Label
+            // Two-tone flat wordmark ("WPM" in primary ivory + "Pill" in warm brass) + TashinsMotion link
+            var wordmark = new TwoToneWordmark
             {
-                Text = "LiveWPM",
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                ForeColor = UiPalette.TextPrimary,
-                Left = 20, Top = 20, AutoSize = true
+                Left = 20, Top = 18, Width = 168, Height = 26,
+                PartOne = "WPM",
+                PartTwo = "Pill",
+                ColorOne = UiPalette.TextPrimary,
+                ColorTwo = UiPalette.Accent
             };
             var byLink = new Label
             {

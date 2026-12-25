@@ -6,3 +6,5 @@
 bin/
 obj/
 dist/
+macos/build/
+.DS_Store

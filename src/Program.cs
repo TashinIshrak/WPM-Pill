@@ -11,8 +11,8 @@ namespace LiveWPM
 {
     internal static class Program
     {
-        private const string MutexName = "Local\\LiveWPM_SingleInstance_v1";
-        private const string ShowEventName = "Local\\LiveWPM_ShowSettings_v1";
+        private const string MutexName = "Local\\WPMPill_SingleInstance_v1";
+        private const string ShowEventName = "Local\\WPMPill_ShowSettings_v1";
 
         private static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new IntPtr(-4);
 
@@ -144,7 +144,7 @@ namespace LiveWPM
             _tray = new NotifyIcon
             {
                 Icon = _trayIcon,
-                Text = "LiveWPM by TashinsMotion — Click for Settings",
+                Text = "WPMPill by TashinsMotion — Click for Settings",
                 ContextMenuStrip = BuildTrayMenu(),
                 Visible = true
             };
@@ -160,7 +160,7 @@ namespace LiveWPM
             _frameTimer.Tick += OnFrameTick;
 
             // Pure OS kernel wait (zero periodic polling wakeups!)
-            _wakeListener = new Thread(WakeListenerLoop) { IsBackground = true, Name = "LiveWPM-Wake" };
+            _wakeListener = new Thread(WakeListenerLoop) { IsBackground = true, Name = "WPMPill-Wake" };
             _wakeListener.Start();
 
             if (!startMinimizedArg && !_settings.StartMinimized)
@@ -311,7 +311,7 @@ namespace LiveWPM
             menu.Items.Add(brandItem);
             menu.Items.Add(new ToolStripSeparator());
 
-            var exitItem = new ToolStripMenuItem("Quit LiveWPM", null, delegate { ExitApp(); });
+            var exitItem = new ToolStripMenuItem("Quit WPMPill", null, delegate { ExitApp(); });
             menu.Items.Add(exitItem);
 
             return menu;
@@ -323,7 +323,7 @@ namespace LiveWPM
             _wpm.Paused = _settings.Paused;
             _pauseItem.Checked = _settings.Paused;
             _pauseItem.Text = _settings.Paused ? "Resume" : "Pause";
-            _tray.Text = _settings.Paused ? "LiveWPM by TashinsMotion (Paused)" : "LiveWPM by TashinsMotion — Click for Settings";
+            _tray.Text = _settings.Paused ? "WPMPill by TashinsMotion (Paused)" : "WPMPill by TashinsMotion — Click for Settings";
             if (_settingsForm != null && !_settingsForm.IsDisposed)
                 _settingsForm.UpdatePauseBadge();
         }
