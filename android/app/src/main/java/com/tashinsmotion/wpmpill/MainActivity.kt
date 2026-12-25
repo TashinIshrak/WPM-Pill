@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -49,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var setupCard: RuledGroupLayout
     private lateinit var overlayPermBtn: FlatButtonView
     private lateinit var accPermBtn: FlatButtonView
+    private var restrictedPermBtn: FlatButtonView? = null
+    private var restrictedHintLbl: TextView? = null
     private var dragCalibBtn: FlatButtonView? = null
 
     private val navTabs = mutableListOf<NavTabButtonView>()
@@ -152,6 +155,10 @@ class MainActivity : Activity() {
         overlayPermBtn.rightMeta = if (hasOverlay) "Ready" else "Grant"
         accPermBtn.swatchColor = if (hasAcc) UiPalette.positive else UiPalette.accent
         accPermBtn.rightMeta = if (hasAcc) "Ready" else "Enable"
+
+        val showRestrictedHelp = !hasAcc && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        restrictedPermBtn?.visibility = if (showRestrictedHelp) View.VISIBLE else View.GONE
+        restrictedHintLbl?.visibility = if (showRestrictedHelp) View.VISIBLE else View.GONE
 
         setupCard.visibility = if (hasOverlay && hasAcc) View.GONE else View.VISIBLE
     }
@@ -295,6 +302,34 @@ class MainActivity : Activity() {
             }
         }
         setupCard.addView(accPermBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(38f)))
+
+        // Android 13+ sideloaded APKs show "Restricted setting" until user taps "Allow restricted settings" in App info
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val hintLbl = makeLabel(
+                this,
+                "Blocked by Android \"Restricted setting\"? Tap App info below \u2192 \u22ee (top right) or bottom switch \u2192 Allow restricted settings, then enable Accessibility.",
+                sizeSp = 11.2f,
+                color = UiPalette.textMuted
+            )
+            restrictedHintLbl = hintLbl
+            setupCard.addView(hintLbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dpInt(10f)
+                bottomMargin = dpInt(6f)
+            })
+
+            val appInfoBtn = FlatButtonView(this, "Allow restricted settings (App info)").apply {
+                leftAlign = true
+                textColor = UiPalette.accent
+                rightMeta = "Open"
+                onTap = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Throwable) {}
+                }
+            }
+            restrictedPermBtn = appInfoBtn
+            setupCard.addView(appInfoBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(36f)))
+        }
 
         parent.addView(setupCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dpInt(12f)
@@ -771,7 +806,7 @@ class MainActivity : Activity() {
         addSegmentedRow(
             pos,
             "Anchor mode",
-            listOf("Beside input", "Above keyboard", "Free drag"),
+            listOf("Follow caret", "Above keyboard", "Free drag"),
             { settings.placementMode.id },
             { idx ->
                 settings.placementMode = PlacementMode.fromId(idx)
