@@ -105,14 +105,16 @@ class WpmAccessibilityService : AccessibilityService() {
         }
     }
 
-    private val backgroundCaretPoll = Runnable {
-        caretPollDirty = false
-        pollFocusedCaretOnWorker()
-        if (caretPollDirty) {
+    private val backgroundCaretPoll = object : Runnable {
+        override fun run() {
             caretPollDirty = false
-            caretHandler?.postDelayed(this, 10L)
-        } else {
-            caretRefreshScheduled = false
+            pollFocusedCaretOnWorker()
+            if (caretPollDirty) {
+                caretPollDirty = false
+                caretHandler?.postDelayed(this, 10L)
+            } else {
+                caretRefreshScheduled = false
+            }
         }
     }
 
