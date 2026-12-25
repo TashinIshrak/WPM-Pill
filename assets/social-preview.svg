@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none" role="img" aria-label="WPMPill by TashinsMotion — Live typing speed beside your cursor for Windows, macOS, Linux, and Android">
+  <defs>
+    <clipPath id="paper-card-clip">
+      <rect x="592" y="56" width="624" height="528" rx="18"/>
+    </clipPath>
+    <clipPath id="code-strip-clip">
+      <rect x="624" y="424" width="560" height="128" rx="12"/>
+    </clipPath>
+    <clipPath id="glass-pill-clip">
+      <rect x="938" y="468" width="84" height="40" rx="20"/>
+    </clipPath>
+    <filter id="paper-pill-shadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#1F1B16" flood-opacity="0.22"/>
+    </filter>
+    <filter id="glass-pill-shadow" x="-30%" y="-40%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#000000" flood-opacity="0.38"/>
+    </filter>
+    <filter id="real-frost-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <linearGradient id="code-glass-bg" x1="624" y1="424" x2="1184" y2="552" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17191E"/>
+      <stop offset="58%" stop-color="#222C3A"/>
+      <stop offset="100%" stop-color="#1C1A18"/>
+    </linearGradient>
+    <linearGradient id="paper-tone" x1="592" y1="56" x2="1216" y2="584" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8F5EE"/>
+      <stop offset="100%" stop-color="#EFEADF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed quiet dark graphite background (zero decorative blobs or neon washes) -->
+  <rect x="0" y="0" width="1280" height="640" fill="#121214"/>
+  <!-- Subtle inset frame hairline -->
+  <rect x="24.5" y="24.5" width="1231" height="591" rx="22" fill="#141416" stroke="#EDEDED" stroke-opacity="0.07"/>
+
+  <!-- ====================================================================== -->
+  <!-- LEFT COLUMN (x=76..540): Calm empty space, restrained brand & meta     -->
+  <!-- ====================================================================== -->
+  <g transform="translate(76, 0)">
+    <!-- Quiet creator attribution (sentence case, no uppercase tracking) -->
+    <text x="0" y="182" fill="#85858B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="400">by TashinsMotion</text>
+
+    <!-- Flat two-tone wordmark: WPM (#EDEDED) + Pill (#E2A44D) -->
+    <text x="-3" y="274" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="86" font-weight="500" letter-spacing="-2.4">
+      <tspan fill="#EDEDED">WPM</tspan><tspan fill="#E2A44D">Pill</tspan>
+    </text>
+
+    <!-- Plain, concrete two-line product statement -->
+    <text x="0" y="336" fill="#B8B8C0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="400">Live typing speed beside your cursor</text>
+    <text x="0" y="372" fill="#7D7D86" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="400">Native, quiet, and zero keylogging</text>
+
+    <!-- Quiet divider rule separating statement from platform signature -->
+    <line x1="0" y1="444" x2="404" y2="444" stroke="#EDEDED" stroke-opacity="0.08"/>
+
+    <!-- Monochrome OS platform row (Windows · macOS · Linux · Android) -->
+    <g transform="translate(0, 480)">
+      <!-- Windows 4-pane mark -->
+      <g fill="#D8D8DF">
+        <rect x="0" y="2" width="6.5" height="6.5" rx="1"/>
+        <rect x="8.5" y="2" width="6.5" height="6.5" rx="1"/>
+        <rect x="0" y="10.5" width="6.5" height="6.5" rx="1"/>
+        <rect x="8.5" y="10.5" width="6.5" height="6.5" rx="1"/>
+      </g>
+      <text x="24" y="15" fill="#A1A1A6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500">Windows</text>
+
+      <!-- Apple mark -->
+      <g transform="translate(114, 0) scale(0.76)" fill="#D8D8DF">
+        <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+      </g>
+      <text x="138" y="15" fill="#A1A1A6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500">macOS</text>
+
+      <!-- Linux Tux mark -->
+      <g transform="translate(206, -18)" fill="#D8D8DF">
+        <path d="M12 19.5 C9.2 19.5 7.6 21.4 7.6 24.0 C7.6 25.4 7.0 26.8 6.0 28.4 C5.1 29.8 5.0 31.8 6.1 33.0 C7.2 34.1 9.4 34.8 12 34.8 C14.6 34.8 16.8 34.1 17.9 33.0 C19.0 31.8 18.9 29.8 18.0 28.4 C17.0 26.8 16.4 25.4 16.4 24.0 C16.4 21.4 14.8 19.5 12 19.5 Z"/>
+        <ellipse cx="12" cy="29.9" rx="3.4" ry="3.7" fill="#141416"/>
+        <circle cx="10.4" cy="23.2" r="0.85" fill="#141416"/>
+        <circle cx="13.6" cy="23.2" r="0.85" fill="#141416"/>
+        <path d="M10.8 24.9 L12 26.1 L13.2 24.9 Z" fill="#141416"/>
+        <rect x="7.2" y="34.6" width="3.6" height="1.6" rx="0.8"/>
+        <rect x="13.2" y="34.6" width="3.6" height="1.6" rx="0.8"/>
+      </g>
+      <text x="232" y="15" fill="#A1A1A6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500">Linux</text>
+
+      <!-- Android head mark -->
+      <g transform="translate(284, -17)" fill="#D8D8DF">
+        <path d="M4 32.5 C4 27.6 7.6 24.2 12 24.2 C16.4 24.2 20 27.6 20 32.5 Z"/>
+        <line x1="7.8" y1="25.2" x2="5.8" y2="21.8" stroke="#D8D8DF" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="16.2" y1="25.2" x2="18.2" y2="21.8" stroke="#D8D8DF" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="9" cy="29" r="1.05" fill="#141416"/>
+        <circle cx="15" cy="29" r="1.05" fill="#141416"/>
+      </g>
+      <text x="312" y="15" fill="#A1A1A6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500">Android</text>
+    </g>
+
+    <!-- Quiet monospace technical proof line -->
+    <text x="0" y="544" fill="#686870" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="14" font-weight="400">0% idle CPU · 120 Hz spring · MIT open source</text>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- RIGHT COLUMN (x=592..1216): THE ONE BRIGHT MOMENT — real editorial     -->
+  <!-- writing sheet + signature floating pill + real frosted glass preview   -->
+  <!-- ====================================================================== -->
+  <g clip-path="url(#paper-card-clip)">
+    <rect x="592" y="56" width="624" height="528" fill="url(#paper-tone)"/>
+
+    <!-- Quiet editorial sheet top bar -->
+    <text x="632" y="102" fill="#8A8276" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15.5" font-weight="500">Notes — Essay draft</text>
+    <text x="1176" y="102" text-anchor="end" fill="#8A8276" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="14.5" font-weight="400">1,048 words</text>
+    <line x1="592" y1="126" x2="1216" y2="126" stroke="#1F1B16" stroke-opacity="0.08"/>
+
+    <!-- Large, razor-sharp book-serif prose (legible even at small GitHub/X thumbnail scale) -->
+    <text x="632" y="210" fill="#6A6257" font-family="Georgia, 'Times New Roman', serif" font-size="33" font-weight="400">Good instruments stay quiet</text>
+    <text x="632" y="264" fill="#1E1A15" font-family="Georgia, 'Times New Roman', serif" font-size="33" font-weight="400">until your hands find their</text>
+    <text x="632" y="318" fill="#1E1A15" font-family="Georgia, 'Times New Roman', serif" font-size="33" font-weight="400">natural rhythm</text>
+
+    <!-- Typing caret tightly positioned after "natural rhythm" -->
+    <rect x="860" y="284" width="3" height="42" rx="1.5" fill="#1E1A15"/>
+
+    <!-- THE SIGNATURE FLOATING WPM PILL (Amber theme, optical-centered 94) -->
+    <g transform="translate(884, 282)" filter="url(#paper-pill-shadow)">
+      <rect x="0" y="0" width="90" height="46" rx="23" fill="#221B12" stroke="#E2A44D" stroke-opacity="0.80" stroke-width="1.5"/>
+      <text x="45" y="31.5" text-anchor="middle" fill="#F4C472" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="600">94</text>
+    </g>
+
+    <!-- Quiet secondary detail inside the paper card: live frosted glass + code speed tint -->
+    <g clip-path="url(#code-strip-clip)">
+      <rect x="624" y="424" width="560" height="128" fill="url(#code-glass-bg)"/>
+      <!-- Diagonal warm brass & cool slate architectural bands crossing directly behind the frosted pill -->
+      <polygon points="944,424 1034,424 970,552 880,552" fill="#C99A5B" fill-opacity="0.48"/>
+      <polygon points="1034,424 1114,424 1050,552 970,552" fill="#6888A8" fill-opacity="0.34"/>
+      <line x1="624" y1="458" x2="1184" y2="458" stroke="#EDEDED" stroke-opacity="0.06"/>
+
+      <text x="646" y="446" fill="#7D828E" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="12.5">frosted glass · speed tint</text>
+
+      <!-- Crisp monospace code line + caret tightly hugged after semicolon -->
+      <text x="646" y="497" fill="#EDEDED" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="19.5">const wpm = round(rate);</text>
+      <rect x="916" y="476" width="2.5" height="27" rx="1.25" fill="#E2A44D"/>
+
+      <!-- Drop shadow under frosted pill -->
+      <rect x="938" y="468" width="84" height="40" rx="20" fill="#000000" fill-opacity="0.28" filter="url(#glass-pill-shadow)"/>
+
+      <!-- Real Gaussian frosted glass pill interior -->
+      <g clip-path="url(#glass-pill-clip)">
+        <g filter="url(#real-frost-blur)">
+          <rect x="624" y="424" width="560" height="128" fill="url(#code-glass-bg)"/>
+          <polygon points="944,424 1034,424 970,552 880,552" fill="#E0B67A" fill-opacity="0.72"/>
+          <polygon points="1034,424 1114,424 1050,552 970,552" fill="#82A6C8" fill-opacity="0.54"/>
+        </g>
+        <rect x="938" y="468" width="84" height="40" fill="#14161A" fill-opacity="0.34"/>
+        <line x1="954" y1="469.5" x2="1006" y2="469.5" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round"/>
+      </g>
+
+      <!-- Frosted pill specular rim + fast green 128 digits -->
+      <rect x="938.75" y="468.75" width="82.5" height="38.5" rx="19.25" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="1.25"/>
+      <text x="980" y="495.5" text-anchor="middle" fill="#4CC38A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">128</text>
+    </g>
+    <rect x="624.5" y="424.5" width="559" height="127" rx="12" stroke="#1F1B16" stroke-opacity="0.14"/>
+  </g>
+  <rect x="592.5" y="56.5" width="623" height="527" rx="18" stroke="#1F1B16" stroke-opacity="0.12"/>
+</svg>
