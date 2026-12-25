@@ -55,6 +55,7 @@ class WpmAccessibilityService : AccessibilityService() {
 
     // Anti-jitter state (thread-safe handoff between Main event thread and caretThread)
     private var lastLayer1TimeSec = -100.0
+    private var lastTypingPackage: String? = null
     @Volatile private var pendingCaretHint = -1
     @Volatile private var pendingCharCountHint = 0
     @Volatile private var pendingLineIndexHint = 0
@@ -130,6 +131,8 @@ class WpmAccessibilityService : AccessibilityService() {
         caretHandler = Handler(ht.looper)
 
         tracker.onTypingActivity = { wakeFrameLoop() }
+        tracker.onCountChar = { n -> DailyStatsStore.recordChar(this, n) }
+        tracker.onCountWord = { n -> DailyStatsStore.recordWord(this, n) }
         SettingsStore.addListener(settingsListener)
         instance = this
     }
@@ -139,12 +142,27 @@ class WpmAccessibilityService : AccessibilityService() {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                focusedIsPassword = false
-                latestAnchor = CaretAnchor()
-                lastLayer1TimeSec = -100.0
-                tracker.reset()
-                overlay.hideImmediately()
-                stopFrameLoop()
+                val pkg = event.packageName?.toString()
+                val cls = event.className?.toString() ?: ""
+                // CRITICAL: Never reset/hide on our own PillOverlay window, soft keyboards,
+                // system UI, or transient popups/autocomplete dropdowns inside the active app!
+                if (pkg.isNullOrEmpty() ||
+                    pkg == packageName ||
+                    pkg == "com.android.systemui" ||
+                    pkg == "android" ||
+                    isKeyboardOrTransientWindow(pkg, cls)
+                ) {
+                    return
+                }
+                if (lastTypingPackage != null && pkg != lastTypingPackage) {
+                    lastTypingPackage = null
+                    focusedIsPassword = false
+                    latestAnchor = CaretAnchor()
+                    lastLayer1TimeSec = -100.0
+                    tracker.reset()
+                    overlay.hideImmediately()
+                    stopFrameLoop()
+                }
             }
 
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
@@ -152,10 +170,6 @@ class WpmAccessibilityService : AccessibilityService() {
                 if (event.isPassword) {
                     focusedIsPassword = true
                     overlay.hideImmediately()
-                    return
-                }
-                if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && !isEditableTextEvent(event)) {
-                    latestAnchor = CaretAnchor()
                     return
                 }
                 val caretHint = if (event.toIndex >= 0) event.toIndex else -1
@@ -170,11 +184,18 @@ class WpmAccessibilityService : AccessibilityService() {
                     overlay.hideImmediately()
                     return
                 }
-                // Strictly ignore non-editable TextView counters/timers/game HUD updates!
-                if (!isEditableTextEvent(event)) return
-
+                // Zero-IPC guard: ignore non-human bulk text dumps on plain read-only TextViews
+                val cls = event.className?.toString() ?: ""
                 val added = event.addedCount
                 val removed = event.removedCount
+                if (cls == "android.widget.TextView" && added > 4 && removed == 0) return
+
+                event.packageName?.toString()?.let { pkg ->
+                    if (pkg != packageName && !isKeyboardOrTransientWindow(pkg, cls)) {
+                        lastTypingPackage = pkg
+                    }
+                }
+
                 val fullText = event.text?.firstOrNull()
                 val caretHint = when {
                     event.fromIndex >= 0 && added >= 0 -> event.fromIndex + added
@@ -203,6 +224,8 @@ class WpmAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         SettingsStore.removeListener(settingsListener)
         stopFrameLoop()
+        if (::tracker.isInitialized) tracker.reset()
+        DailyStatsStore.flush(this)
         caretHandler?.removeCallbacksAndMessages(null)
         caretThread?.quitSafely()
         caretThread = null
@@ -382,26 +405,25 @@ class WpmAccessibilityService : AccessibilityService() {
         return RectF(estX, estTop, estX + 2f, estBottom)
     }
 
-    private fun isEditableTextEvent(event: AccessibilityEvent): Boolean {
-        val src = try { event.source } catch (_: Throwable) { null }
-        if (src != null) {
-            if (src.isEditable) return true
-            val srcCls = src.className?.toString()
-            if (isEditableClassName(srcCls)) return true
-            return false
+    private fun isKeyboardOrTransientWindow(pkg: String, cls: String): Boolean {
+        val p = pkg.lowercase()
+        if (p.contains("inputmethod") ||
+            p.contains("keyboard") ||
+            p.contains("gboard") ||
+            p.contains("honeyboard") ||
+            p.contains("swiftkey") ||
+            p.contains("ime")
+        ) {
+            return true
         }
-        return isEditableClassName(event.className?.toString())
-    }
-
-    private fun isEditableClassName(cls: String?): Boolean {
-        if (cls.isNullOrEmpty()) return false
-        return cls.contains("EditText", ignoreCase = true) ||
-            cls.contains("AutoCompleteTextView", ignoreCase = true) ||
-            cls.contains("TextInput", ignoreCase = true) ||
-            cls.contains("WebView", ignoreCase = true) ||
-            cls.contains("RichEdit", ignoreCase = true) ||
-            cls.contains("Compose", ignoreCase = true) ||
-            cls.contains("Editor", ignoreCase = true)
+        val c = cls.lowercase()
+        return c.contains("popup") ||
+            c.contains("toast") ||
+            c.contains("autofill") ||
+            c.contains("snackbar") ||
+            c.contains("tooltip") ||
+            c.contains("framelayout") ||
+            c.contains("linearlayout")
     }
 
     private fun isPasswordInputType(inputType: Int): Boolean {
@@ -426,5 +448,6 @@ class WpmAccessibilityService : AccessibilityService() {
         frameLoopRunning = false
         liveWpm = 0
         Choreographer.getInstance().removeFrameCallback(frameCallback)
+        DailyStatsStore.flush(this)
     }
 }

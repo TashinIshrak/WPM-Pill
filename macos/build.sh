@@ -33,6 +33,7 @@ mkdir -p "$MACOS_DIR" "$FONTS_DIR"
 
 SWIFT_FILES=(
     "$SOURCES_DIR/Settings.swift"
+    "$SOURCES_DIR/DailyStats.swift"
     "$SOURCES_DIR/AutoUpdater.swift"
     "$SOURCES_DIR/FontLibrary.swift"
     "$SOURCES_DIR/WpmTracker.swift"

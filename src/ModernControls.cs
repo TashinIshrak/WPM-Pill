@@ -41,7 +41,8 @@ namespace LiveWPM
         Glass = 1,
         Shape = 2,
         Timing = 3,
-        Position = 4
+        Stats = 4,
+        Position = 5
     }
 
     internal enum SocialIconKind
@@ -213,6 +214,12 @@ namespace LiveWPM
                         g.DrawEllipse(pen, x + 2f, y + 3.5f, 12f, 11.5f);
                         g.DrawLine(pen, x + 6f, y + 1.5f, x + 10f, y + 1.5f);
                         g.DrawLine(pen, x + 8f, y + 9.2f, x + 11f, y + 6.8f);
+                        break;
+                    case NavIconKind.Stats:
+                        // Quiet 3-bar daily rhythm icon
+                        g.DrawLine(pen, x + 3.5f, y + 13.5f, x + 3.5f, y + 9.0f);
+                        g.DrawLine(pen, x + 8.0f, y + 13.5f, x + 8.0f, y + 3.5f);
+                        g.DrawLine(pen, x + 12.5f, y + 13.5f, x + 12.5f, y + 6.5f);
                         break;
                     case NavIconKind.Position:
                         // Text I-beam caret + small floating pill beside it

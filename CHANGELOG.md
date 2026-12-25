@@ -2,6 +2,19 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.8.0] — 2026-12-26
+### Added
+- **Daily Word & Character Count (All 4 Platforms)**: New **Daily stats** tab across Windows, macOS, Linux, and Android displaying live **Words today** (with comparison to yesterday), **Characters today** (with average characters per word), a 7-day **Daily history** ledger, and a **Reset today** button.
+  - **Privacy-first & `0%` overhead**: Stores *only* anonymous integer counts per calendar day (`YYYY-MM-DD`, never any typed text), counts only confirmed text-field typing, and flushes lazily on idle/exit with zero disk writes during active typing.
+- **Repository Social Preview Banner**: Added crisp Graphite + Warm Brass `assets/social-preview.svg` and 2×-supersampled `1280×640` `assets/social-preview.png`.
+
+### Fixed
+- **Android Pill Glitching / Not Showing While Typing**: Fixed a feedback loop where attaching `PillOverlay` or popping up the soft keyboard / autocomplete dropdown fired `TYPE_WINDOW_STATE_CHANGED` and immediately hid/reset the pill; removed synchronous main-thread `event.source` Binder IPC and marked `PillOverlay` invisible to accessibility traversal so typing in WhatsApp, Discord, Chrome, and Compose fields tracks smoothly again.
+
+## [v1.7.4] — 2026-12-26
+### Added
+- **Live Version Tag Inside App (All 4 Platforms)**: Displays the exact build version (`v1.7.4`, etc.) cleanly inside the sidebar/header on Windows, macOS, Linux, and Android.
+
 ## [v1.7.3] — 2026-12-26
 ### Fixed
 - **Strict Text-Field Focus Gating (All 4 Platforms)**: WPMPill now measures and displays WPM **only** when keyboard focus is inside a genuine editable text field, editor, or terminal — pressing WASD in games, playback keys in video players, or random desktop keys no longer measures WPM or pops up the pill.

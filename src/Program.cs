@@ -96,6 +96,7 @@ namespace LiveWPM
     internal sealed class LiveWpmAppContext : ApplicationContext
     {
         private readonly AppSettings _settings;
+        private readonly DailyStats _stats;
         private readonly AutoUpdater _updater;
         private readonly WpmTracker _wpm;
         private readonly CaretTracker _caret;
@@ -134,8 +135,10 @@ namespace LiveWPM
         {
             _showEvent = showEvent;
             _settings = AppSettings.Load();
+            _stats = DailyStats.Load();
             _updater = new AutoUpdater();
             _wpm = new WpmTracker(_settings);
+            _wpm.Stats = _stats;
             _caret = new CaretTracker();
             _pill = new PillOverlay();
             _pill.EnsureHandleCreated();
@@ -259,6 +262,7 @@ namespace LiveWPM
                 _loopRunning = false;
                 _caret.ActiveTracking = false;
                 SetHighPrecisionMode(false);
+                _stats.SaveIfDirty();
             }
         }
 
@@ -326,6 +330,7 @@ namespace LiveWPM
             {
                 _settingsForm = new SettingsForm(
                     _settings,
+                    _stats,
                     _updater,
                     _trayIcon,
                     TogglePause,
@@ -467,6 +472,7 @@ namespace LiveWPM
                 _frameTimer.Stop();
                 _frameTimer.Dispose();
                 _wpm.Dispose();
+                _stats.SaveIfDirty();
                 _caret.Dispose();
                 _pill.Dispose();
                 if (_settingsForm != null && !_settingsForm.IsDisposed) _settingsForm.Dispose();

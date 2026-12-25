@@ -1,6 +1,7 @@
 #pragma once
 
 #include "auto_updater.hpp"
+#include "daily_stats.hpp"
 #include "settings.hpp"
 #include "wpm_tracker.hpp"
 
@@ -25,6 +26,7 @@ public:
     SettingsWindow(
         GtkApplication* app,
         AppSettings& settings,
+        DailyStats& stats,
         AutoUpdater& updater,
         WpmTracker& tracker,
         std::function<void()> onClosed,
@@ -48,7 +50,9 @@ private:
     GtkWidget* buildAppearancePage();
     GtkWidget* buildShapeTypePage();
     GtkWidget* buildWpmTimingPage();
+    GtkWidget* buildStatsPage();
     GtkWidget* buildPositionAppPage();
+    void refreshStatsUi(bool force);
 
     GtkWidget* makeCard(const char* title, GtkWidget*& outBody);
     GtkWidget* makeSliderRow(
@@ -85,6 +89,7 @@ private:
 
     GtkApplication* app_ = nullptr;
     AppSettings& settings_;
+    DailyStats& stats_;
     AutoUpdater& updater_;
     WpmTracker& tracker_;
     std::function<void()> onClosed_;
@@ -93,12 +98,23 @@ private:
 
     GtkWidget* window_ = nullptr;
     GtkWidget* stack_ = nullptr;
-    GtkWidget* navButtons_[4]{nullptr, nullptr, nullptr, nullptr};
+    GtkWidget* navButtons_[5]{nullptr, nullptr, nullptr, nullptr, nullptr};
     GtkWidget* pauseBtn_ = nullptr;
     GtkWidget* sidebarUpdateBtn_ = nullptr;
     GtkWidget* updateStatusLbl_ = nullptr;
     GtkWidget* checkUpdateBtn_ = nullptr;
     GtkWidget* autoUpdateSwitch_ = nullptr;
+
+    // Daily stats UI
+    GtkWidget* todayWordsValLbl_ = nullptr;
+    GtkWidget* todayWordsSubLbl_ = nullptr;
+    GtkWidget* todayCharsValLbl_ = nullptr;
+    GtkWidget* todayCharsSubLbl_ = nullptr;
+    GtkWidget* histRows_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    GtkWidget* histDateLbls_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    GtkWidget* histCountLbls_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    int64_t lastRenderedStatsChars_ = -1;
+    int64_t lastRenderedStatsWords_ = -1;
 
     // Live stage
     GtkWidget* stageArea_ = nullptr;

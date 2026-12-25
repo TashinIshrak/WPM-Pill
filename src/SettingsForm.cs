@@ -43,13 +43,14 @@ namespace LiveWPM
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
         private readonly AppSettings _settings;
+        private readonly DailyStats _stats;
         private readonly AutoUpdater _updater;
         private readonly Action _togglePauseCallback;
         private readonly Action _exitCallback;
         private readonly Func<int> _liveWpmProvider;
 
         private readonly List<NavItem> _navItems = new List<NavItem>();
-        private readonly Panel[] _tabPages = new Panel[5];
+        private readonly Panel[] _tabPages = new Panel[6];
         private readonly List<Action> _syncActions = new List<Action>();
         private readonly ToolTip _toolTip = new ToolTip { InitialDelay = 250, ReshowDelay = 120 };
 
@@ -61,12 +62,21 @@ namespace LiveWPM
         private FlatButton _sidebarUpdateBtn;
         private Label _updateStatusLbl;
         private FlatButton _checkUpdateBtn;
+        private Label _todayWordsValLbl;
+        private Label _todayWordsSubLbl;
+        private Label _todayCharsValLbl;
+        private Label _todayCharsSubLbl;
+        private readonly Label[] _histDateLbls = new Label[7];
+        private readonly Label[] _histCountLbls = new Label[7];
+        private long _lastRenderedStatsChars = -1;
+        private long _lastRenderedStatsWords = -1;
         private int _previewSampleWpm = 84;
         private bool _syncingControls = false;
         private readonly System.Windows.Forms.Timer _previewTimer;
 
         public SettingsForm(
             AppSettings settings,
+            DailyStats stats,
             AutoUpdater updater,
             Icon appIcon,
             Action togglePauseCallback,
@@ -74,6 +84,7 @@ namespace LiveWPM
             Func<int> liveWpmProvider)
         {
             _settings = settings;
+            _stats = stats;
             _updater = updater;
             _togglePauseCallback = togglePauseCallback;
             _exitCallback = exitCallback;
@@ -106,6 +117,7 @@ namespace LiveWPM
                 int targetInterval = shaking ? 16 : 80;
                 if (_previewTimer.Interval != targetInterval) _previewTimer.Interval = targetInterval;
                 if (shaking) _stage.Invalidate();
+                RefreshDailyStatsUi(false);
             };
             VisibleChanged += delegate
             {
@@ -286,6 +298,7 @@ namespace LiveWPM
                 Tuple.Create("Glassmorphism", NavIconKind.Glass),
                 Tuple.Create("Shape and type", NavIconKind.Shape),
                 Tuple.Create("WPM and timing", NavIconKind.Timing),
+                Tuple.Create("Daily stats", NavIconKind.Stats),
                 Tuple.Create("Position and app", NavIconKind.Position)
             };
 
@@ -294,7 +307,7 @@ namespace LiveWPM
                 int idx = i;
                 var item = new NavItem
                 {
-                    Left = 16, Top = 152 + i * 40, Width = 176, Height = 36,
+                    Left = 16, Top = 148 + i * 36, Width = 176, Height = 32,
                     Text = navDefs[i].Item1,
                     IconKind = navDefs[i].Item2
                 };
@@ -306,7 +319,7 @@ namespace LiveWPM
             // Clickable update-ready banner in sidebar open space (visible once an update is downloaded)
             _sidebarUpdateBtn = new FlatButton
             {
-                Left = 16, Top = 376, Width = 176, Height = 36,
+                Left = 16, Top = 382, Width = 176, Height = 36,
                 Text = "Updated · Restart",
                 RightMeta = "",
                 LeftAlign = true,
@@ -388,7 +401,8 @@ namespace LiveWPM
             _tabPages[1] = BuildGlassTab(mainLeft, pageTop, mainW, pageH);
             _tabPages[2] = BuildShapeTab(mainLeft, pageTop, mainW, pageH);
             _tabPages[3] = BuildTimingTab(mainLeft, pageTop, mainW, pageH);
-            _tabPages[4] = BuildPositionTab(mainLeft, pageTop, mainW, pageH);
+            _tabPages[4] = BuildStatsTab(mainLeft, pageTop, mainW, pageH);
+            _tabPages[5] = BuildPositionTab(mainLeft, pageTop, mainW, pageH);
 
             for (int i = 0; i < _tabPages.Length; i++)
                 Controls.Add(_tabPages[i]);
@@ -509,6 +523,10 @@ namespace LiveWPM
             if (idx == 1 && _backdropSeg != null)
             {
                 _backdropSeg.SelectedIndex = (int)StageBackdrop.Glass;
+            }
+            if (idx == 4)
+            {
+                RefreshDailyStatsUi(true);
             }
         }
 
@@ -1095,7 +1113,151 @@ namespace LiveWPM
         }
 
         // ============================================================
-        // TAB 4: POSITION AND APP
+        // TAB 4: DAILY STATS (Words & Characters per Day — Zero Keylogging)
+        // ============================================================
+        private Panel BuildStatsTab(int left, int top, int width, int height)
+        {
+            Panel page = CreatePage(left, top, width, height);
+            int halfW = (width - 12) / 2;
+
+            // Stat Card 1: Words today (unslopped: label, big tabular figure, quiet comparison)
+            var wordsCard = new RuledGroup { Left = 0, Top = 0, Width = halfW, Height = 112, Title = "Words today" };
+            _todayWordsValLbl = new Label
+            {
+                Text = "0",
+                Font = new Font("Consolas", 24f, FontStyle.Bold),
+                ForeColor = UiPalette.Accent,
+                Left = 16, Top = 36, Width = halfW - 32, Height = 40
+            };
+            _todayWordsSubLbl = new Label
+            {
+                Text = "Today",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = UiPalette.TextMuted,
+                Left = 16, Top = 82, Width = halfW - 32, Height = 18
+            };
+            wordsCard.Controls.Add(_todayWordsValLbl);
+            wordsCard.Controls.Add(_todayWordsSubLbl);
+            page.Controls.Add(wordsCard);
+
+            // Stat Card 2: Characters today
+            var charsCard = new RuledGroup { Left = halfW + 12, Top = 0, Width = width - (halfW + 12), Height = 112, Title = "Characters today" };
+            _todayCharsValLbl = new Label
+            {
+                Text = "0",
+                Font = new Font("Consolas", 24f, FontStyle.Bold),
+                ForeColor = UiPalette.TextPrimary,
+                Left = 16, Top = 36, Width = charsCard.Width - 32, Height = 40
+            };
+            _todayCharsSubLbl = new Label
+            {
+                Text = "0.0 chars per word",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = UiPalette.TextMuted,
+                Left = 16, Top = 82, Width = charsCard.Width - 32, Height = 18
+            };
+            charsCard.Controls.Add(_todayCharsValLbl);
+            charsCard.Controls.Add(_todayCharsSubLbl);
+            page.Controls.Add(charsCard);
+
+            // Card 3: Daily history (last 7 calendar days)
+            var histGroup = new RuledGroup
+            {
+                Left = 0, Top = 124, Width = width, Height = 320,
+                Title = "Daily history",
+                DividerYs = new[] { 78, 118, 158, 198, 238, 278 }
+            };
+
+            var resetTodayBtn = new FlatButton
+            {
+                Left = width - 116, Top = 7, Width = 100, Height = 22,
+                Text = "Reset today",
+                ForeColor = UiPalette.TextMuted,
+                HoverForeColor = UiPalette.TextPrimary,
+                Radius = 6
+            };
+            resetTodayBtn.Click += delegate
+            {
+                if (_stats != null)
+                {
+                    _stats.ResetToday();
+                    RefreshDailyStatsUi(true);
+                }
+            };
+            histGroup.Controls.Add(resetTodayBtn);
+
+            for (int i = 0; i < 7; i++)
+            {
+                int rowY = 46 + i * 40;
+                _histDateLbls[i] = new Label
+                {
+                    Text = "",
+                    Font = new Font("Segoe UI", 9.0f),
+                    ForeColor = i == 0 ? UiPalette.TextPrimary : UiPalette.TextSecondary,
+                    Left = 16, Top = rowY, Width = 220, Height = 22
+                };
+                _histCountLbls[i] = new Label
+                {
+                    Text = "",
+                    Font = new Font("Consolas", 9.0f),
+                    ForeColor = i == 0 ? UiPalette.Accent : UiPalette.TextSecondary,
+                    TextAlign = ContentAlignment.MiddleRight,
+                    Left = 240, Top = rowY - 1, Width = width - 256, Height = 22
+                };
+                histGroup.Controls.Add(_histDateLbls[i]);
+                histGroup.Controls.Add(_histCountLbls[i]);
+            }
+
+            page.Controls.Add(histGroup);
+            _syncActions.Add(() => RefreshDailyStatsUi(true));
+            return page;
+        }
+
+        private void RefreshDailyStatsUi(bool force)
+        {
+            if (_stats == null || _todayWordsValLbl == null) return;
+            DailyStatEntry today = _stats.GetToday();
+            if (!force && today.Chars == _lastRenderedStatsChars && today.Words == _lastRenderedStatsWords)
+                return;
+
+            _lastRenderedStatsChars = today.Chars;
+            _lastRenderedStatsWords = today.Words;
+
+            DailyStatEntry yest = _stats.GetYesterday();
+            _todayWordsValLbl.Text = today.Words.ToString("N0");
+            _todayWordsSubLbl.Text = yest.Words > 0
+                ? string.Format("vs {0:N0} yesterday", yest.Words)
+                : DailyStats.FormatFriendlyDate(today.DateKey);
+
+            _todayCharsValLbl.Text = today.Chars.ToString("N0");
+            double avg = today.Words > 0 ? ((double)today.Chars / today.Words) : 0.0;
+            _todayCharsSubLbl.Text = today.Words > 0
+                ? string.Format("{0:0.0} chars per word", avg)
+                : "Counts only text fields · zero logging";
+
+            var recent = _stats.GetRecentDays(7);
+            for (int i = 0; i < 7; i++)
+            {
+                if (i < recent.Count)
+                {
+                    var d = recent[i];
+                    _histDateLbls[i].Text = DailyStats.FormatFriendlyDate(d.DateKey);
+                    _histCountLbls[i].Text = string.Format("{0:N0} words  ·  {1:N0} chars", d.Words, d.Chars);
+                    _histDateLbls[i].Visible = true;
+                    _histCountLbls[i].Visible = true;
+                }
+                else
+                {
+                    _histDateLbls[i].Text = "—";
+                    _histCountLbls[i].Text = "";
+                    _histDateLbls[i].Visible = false;
+                    _histCountLbls[i].Visible = false;
+                }
+            }
+        }
+
+        // ============================================================
+        // TAB 5: POSITION AND APP
         // ============================================================
         private Panel BuildPositionTab(int left, int top, int width, int height)
         {
