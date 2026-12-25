@@ -38,6 +38,7 @@ public:
     /// Returns the best available caret or pointer anchor (thread-safe).
     CaretRect resolveAnchor(bool allowMouseFallback);
 
+    bool isFocusedTextInput() const { return focusedIsTextInput_.load(std::memory_order_relaxed); }
     bool isFocusedPassword() const { return focusedIsPassword_.load(std::memory_order_relaxed); }
     bool isXInputActive() const { return xinputActive_.load(std::memory_order_relaxed); }
     bool isAtSpiActive() const { return atspiActive_.load(std::memory_order_relaxed); }
@@ -60,6 +61,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> xinputActive_{false};
     std::atomic<bool> atspiActive_{false};
+    std::atomic<bool> focusedIsTextInput_{false};
     std::atomic<bool> focusedIsPassword_{false};
 
     std::thread xinputThread_;

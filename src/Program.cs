@@ -141,7 +141,9 @@ namespace LiveWPM
             _pill.EnsureHandleCreated();
 
             _updater.StateChanged += OnUpdaterStateChanged;
+            _wpm.CanRecordTyping = () => _caret.IsTextInputFocused;
             _wpm.TypingActivity += OnTypingWake;
+            _caret.TextFocusLost += OnTextFocusLost;
             _wpm.Start();
             _caret.Start();
 
@@ -222,6 +224,12 @@ namespace LiveWPM
             }
         }
 
+        private void OnTextFocusLost()
+        {
+            // Clear typing buffer when focus leaves a text field (e.g. entering a game or clicking desktop)
+            _wpm.Reset();
+        }
+
         private void OnFrameTick(object sender, EventArgs e)
         {
             double now = _frameClock.Elapsed.TotalSeconds;
@@ -236,9 +244,9 @@ namespace LiveWPM
 
             CaretSample caret = shouldShow
                 ? _caret.GetLatest(_settings.FallbackToMouse)
-                : new CaretSample { HasCaret = false };
+                : new CaretSample { HasCaret = false, IsTextInputFocused = false };
 
-            if (_settings.HideInPasswordFields && caret.IsPasswordField)
+            if (!caret.IsTextInputFocused || !caret.HasCaret || (_settings.HideInPasswordFields && caret.IsPasswordField))
                 shouldShow = false;
 
             _pill.UpdateState(shouldShow, wpm, _wpm.IsActivelyTyping, caret.Rect, caret.HasCaret, _settings, dt);

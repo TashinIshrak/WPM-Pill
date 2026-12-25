@@ -102,7 +102,12 @@ bool PillOverlay::onTick() {
 
     WpmSample sample = tracker_.sample(dt);
     bool shouldShow = sample.shouldShow;
-    if (settings_.hideInPasswordFields && input_.isFocusedPassword()) {
+    if (!input_.isFocusedTextInput() || (settings_.hideInPasswordFields && input_.isFocusedPassword())) {
+        shouldShow = false;
+    }
+
+    CaretRect anchor = shouldShow ? input_.resolveAnchor(settings_.fallbackToMouse) : CaretRect{};
+    if (!anchor.valid) {
         shouldShow = false;
     }
 
@@ -146,8 +151,7 @@ bool PillOverlay::onTick() {
         blurHintActive_ = settings_.glassEnabled;
     }
 
-    // Critically damped 2D spring positioning
-    CaretRect anchor = input_.resolveAnchor(settings_.fallbackToMouse);
+    // Critically damped 2D spring positioning (uses verified text-field anchor above)
     if (anchor.valid) {
         double targetX = 0.0, targetY = 0.0;
         computeTargetTopLeft(anchor, targetX, targetY);

@@ -125,6 +125,7 @@ namespace LiveWPM
         private bool _isActivelyTyping = false;
 
         public event Action TypingActivity;
+        public Func<bool> CanRecordTyping;
         public bool IsActivelyTyping { get { return _isActivelyTyping; } }
 
         public bool Paused
@@ -496,6 +497,10 @@ namespace LiveWPM
 
                         if (isFirstPress)
                         {
+                            Func<bool> gate = CanRecordTyping;
+                            if (gate != null && !gate())
+                                return CallNextHookEx(_hookId, nCode, wParam, lParam);
+
                             KeyKind kind;
                             if (TryClassifyTypingKey(vk, out kind))
                             {

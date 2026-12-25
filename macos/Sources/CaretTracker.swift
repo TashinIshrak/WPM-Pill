@@ -4,6 +4,7 @@ import QuartzCore
 
 struct CaretSample {
     var hasCaret: Bool = false
+    var isTextInputFocused: Bool = false
     var isPasswordField: Bool = false
     var rect: NSRect = .zero // Cocoa global screen coords (bottom-left origin)
     var timestamp: Double = 0
@@ -24,10 +25,12 @@ final class CaretTracker {
     private let lock = NSLock()
 
     private var latest = CaretSample()
+    private var _isTextInputFocused: Bool = false
     private var frontmostPid: pid_t = -1
     private var enabledAxPids = Set<pid_t>()
     private var lastPwdCheckPid: pid_t = -1
     private var lastPwdCheckTime: Double = -100.0
+    private var lastKeyRecheckTime: Double = -100.0
     private var cachedIsPassword: Bool = false
     private var cachedPrimaryHeight: CGFloat = 0
 
@@ -36,6 +39,24 @@ final class CaretTracker {
     private var pendingRefresh: Bool = false
     private var workspaceObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
+    private var mouseClickMonitor: Any?
+
+    var onTextFocusLost: (() -> Void)?
+
+    /// Fast lock-protected gate used on CGEventTap hot path so games & non-text windows
+    /// never measure WPM or wake the 120Hz loop.
+    var isTextInputFocused: Bool {
+        lock.lock()
+        let focused = _isTextInputFocused
+        let now = CACurrentMediaTime()
+        let shouldProbe = !focused && (now - lastKeyRecheckTime) >= 0.22
+        if shouldProbe { lastKeyRecheckTime = now }
+        lock.unlock()
+        if shouldProbe {
+            requestRefresh()
+        }
+        return focused
+    }
 
     var activeTracking: Bool {
         get {
@@ -70,19 +91,30 @@ final class CaretTracker {
             guard let self = self else { return }
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let newPid = app?.processIdentifier ?? -1
+            var lost = false
             self.lock.lock()
             if newPid != -1 && newPid != self.frontmostPid {
                 self.frontmostPid = newPid
                 self.cachedIsPassword = false
                 self.lastPwdCheckPid = -1
                 self.lastPwdCheckTime = -100.0
+                if self._isTextInputFocused { lost = true }
+                self._isTextInputFocused = false
                 self.latest.hasCaret = false
+                self.latest.isTextInputFocused = false
                 self.latest.isPasswordField = false
             }
             self.lock.unlock()
+            if lost { self.onTextFocusLost?() }
             if newPid > 0 {
                 self.enableAccessibilityForPidAsync(newPid)
+                self.requestRefresh()
             }
+        }
+
+        // Event-driven click monitor (0% idle CPU): immediately detects clicking into or out of text boxes
+        mouseClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+            self?.requestRefresh()
         }
 
         screenObserver = NotificationCenter.default.addObserver(
@@ -105,6 +137,9 @@ final class CaretTracker {
         }
         if let obs = screenObserver {
             NotificationCenter.default.removeObserver(obs)
+        }
+        if let mon = mouseClickMonitor {
+            NSEvent.removeMonitor(mon)
         }
     }
 
@@ -166,21 +201,26 @@ final class CaretTracker {
 
         lock.lock()
         let snap = latest
+        let textFocused = _isTextInputFocused
         lock.unlock()
 
-        if snap.isPasswordField { return snap }
+        if snap.isPasswordField || !textFocused {
+            return CaretSample(hasCaret: false, isTextInputFocused: false, isPasswordField: snap.isPasswordField, rect: .zero, timestamp: now)
+        }
         if snap.hasCaret && (now - snap.timestamp) < 2.5 { return snap }
 
-        if allowMouseFallback {
+        // Mouse fallback ONLY when confirmed inside a real editable text input!
+        if allowMouseFallback && textFocused {
             let pt = NSEvent.mouseLocation
             return CaretSample(
                 hasCaret: true,
+                isTextInputFocused: true,
                 isPasswordField: false,
                 rect: NSRect(x: pt.x, y: pt.y - 10, width: 2, height: 20),
                 timestamp: now
             )
         }
-        return CaretSample()
+        return CaretSample(hasCaret: false, isTextInputFocused: textFocused, isPasswordField: false, rect: .zero, timestamp: now)
     }
 
     private func startContinuousPolling() {
@@ -210,7 +250,10 @@ final class CaretTracker {
         let pid = frontmostPid
         lock.unlock()
 
-        guard let focused = resolveFocusedElement(frontmostPid: pid) else { return }
+        guard let focused = resolveFocusedElement(frontmostPid: pid) else {
+            publishTextFocusLost()
+            return
+        }
 
         // Ensure AXEnhancedUserInterface / AXManualAccessibility is enabled on the focused element's PID
         var elemPid: pid_t = 0
@@ -242,7 +285,13 @@ final class CaretTracker {
         }
 
         if isPassword {
-            publish(rect: .zero, isPassword: true)
+            publish(rect: .zero, isTextFocused: true, isPassword: true)
+            return
+        }
+
+        // Strict editable text-input verification (rejects games, buttons, read-only web pages, desktop)
+        guard isEditableTextElement(focused) else {
+            publishTextFocusLost()
             return
         }
 
@@ -250,20 +299,71 @@ final class CaretTracker {
 
         // 2A. Layer 1A: Exact character bounds via AXSelectedTextRange + AXBoundsForRange
         if let axRect = queryExactCaretByRange(element: focused, elemFrame: elemFrame) {
-            publish(rect: axRectToCocoa(axRect), isPassword: false)
+            publish(rect: axRectToCocoa(axRect), isTextFocused: true, isPassword: false)
             return
         }
 
         // 2B. Layer 1B: Exact caret bounds via AXSelectedTextMarkerRange (Safari, Notes, Mail, Chrome, Electron)
         if let axRect = queryExactCaretByTextMarker(element: focused, elemFrame: elemFrame) {
-            publish(rect: axRectToCocoa(axRect), isPassword: false)
+            publish(rect: axRectToCocoa(axRect), isTextFocused: true, isPassword: false)
             return
         }
 
         // 3. Layer 2: Estimated caret inside single-line input box (never pinned to far-right edge!)
         if let boxRect = queryEstimatedSingleLineFallback(element: focused, elemFrame: elemFrame) {
-            publish(rect: axRectToCocoa(boxRect), isPassword: false)
+            publish(rect: axRectToCocoa(boxRect), isTextFocused: true, isPassword: false)
             return
+        }
+
+        // Element is confirmed editable text even if exact rect wasn't available yet
+        publish(rect: .zero, isTextFocused: true, isPassword: false)
+    }
+
+    private func isEditableTextElement(_ element: AXUIElement) -> Bool {
+        var roleObj: CFTypeRef?
+        let role = (AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleObj) == .success)
+            ? (roleObj as? String ?? "")
+            : ""
+
+        // Native text inputs & terminals (Terminal.app / iTerm2 expose AXTextArea)
+        if role == (kAXTextFieldRole as String) || role == (kAXTextAreaRole as String) || role == "AXSearchField" {
+            return true
+        }
+
+        var valueSettable = DarwinBoolean(false)
+        let hasSettableValue = (AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &valueSettable) == .success) && valueSettable.boolValue
+
+        if role == (kAXComboBoxRole as String) {
+            return hasSettableValue
+        }
+
+        // Explicit AXEditable boolean (Safari / WebKit / Chrome / Electron contenteditable)
+        var editObj: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, "AXEditable" as CFString, &editObj) == .success,
+           let editable = editObj as? Bool, editable {
+            return true
+        }
+
+        // Chromium / Electron / Monaco editors where AXSelectedText or AXValue is settable
+        var selSettable = DarwinBoolean(false)
+        let hasSettableSel = (AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &selSettable) == .success) && selSettable.boolValue
+        if hasSettableValue || hasSettableSel {
+            return true
+        }
+
+        return false
+    }
+
+    private func publishTextFocusLost() {
+        let now = CACurrentMediaTime()
+        var lost = false
+        lock.lock()
+        if _isTextInputFocused { lost = true }
+        _isTextInputFocused = false
+        latest = CaretSample(hasCaret: false, isTextInputFocused: false, isPasswordField: false, rect: .zero, timestamp: now)
+        lock.unlock()
+        if lost {
+            onTextFocusLost?()
         }
     }
 
@@ -483,15 +583,25 @@ final class CaretTracker {
         return NSRect(x: ax.origin.x, y: cocoaY, width: ax.size.width, height: ax.size.height)
     }
 
-    private func publish(rect: NSRect, isPassword: Bool) {
+    private func publish(rect: NSRect, isTextFocused: Bool, isPassword: Bool) {
         let now = CACurrentMediaTime()
         lock.lock()
-        latest = CaretSample(
-            hasCaret: !rect.isEmpty,
-            isPasswordField: isPassword,
-            rect: rect,
-            timestamp: now
-        )
+        _isTextInputFocused = isTextFocused
+        if !rect.isEmpty {
+            latest = CaretSample(
+                hasCaret: true,
+                isTextInputFocused: isTextFocused,
+                isPasswordField: isPassword,
+                rect: rect,
+                timestamp: now
+            )
+        } else {
+            latest.isTextInputFocused = isTextFocused
+            latest.isPasswordField = isPassword
+            if isPassword || !isTextFocused {
+                latest.hasCaret = false
+            }
+        }
         lock.unlock()
     }
 }

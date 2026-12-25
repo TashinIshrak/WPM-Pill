@@ -2,6 +2,14 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.7.3] — 2026-12-26
+### Fixed
+- **Strict Text-Field Focus Gating (All 4 Platforms)**: WPMPill now measures and displays WPM **only** when keyboard focus is inside a genuine editable text field, editor, or terminal — pressing WASD in games, playback keys in video players, or random desktop keys no longer measures WPM or pops up the pill.
+  - **Windows**: Added `EVENT_SYSTEM_FOREGROUND` & `EVENT_OBJECT_FOCUS` WinEvent hooks, UIA3 `ControlType` + `ValuePattern.IsReadOnly` + active `TextPattern2` verification, terminal window detection, and gated `WpmTracker` + mouse fallback strictly to confirmed editable text fields.
+  - **macOS**: Added `AXRole`/`AXEditable`/`AXValue`/`AXSelectedText` settability verification + click/app-switch focus refresh, gating `WpmTracker` and mouse fallback strictly to editable text inputs.
+  - **Linux**: Added real-time X11 `_NET_ACTIVE_WINDOW` `PropertyNotify` window-switch clearing + AT-SPI2 `ATSPI_STATE_EDITABLE`/`ENTRY`/`TERMINAL` gating across `WpmTracker` and `PillOverlay`.
+  - **Android**: Added editable view verification on `TYPE_VIEW_TEXT_CHANGED` and instant reset/hide on window switch so non-editable game HUD counters or timers never trigger the pill.
+
 ## [v1.7.0] — 2026-12-25
 ### Added
 - **Automatic GitHub Updates (All 4 Platforms)**: Zero-rate-limit background update checks with SHA-256 checksum verification across Windows, macOS, Linux (atomic AppImage swap), and Android (`FileProvider` PackageInstaller handoff) — displays a clean *"This app has been updated — Click to restart"* banner plus a dedicated *Check for update* section and toggle in *Position and app*.
