@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using Accessibility;
 
@@ -10,29 +11,39 @@ namespace LiveWPM
     internal struct CaretSample
     {
         public bool HasCaret;
+        public bool IsTextInputFocused;
         public bool IsPasswordField;
         public Rectangle Rect; // Physical screen pixels
         public double TimestampSeconds;
     }
 
     /// <summary>
-    /// Tracks the active text caret across Windows apps using a 4-layer strategy:
-    /// 1. Real-time WinEvent hook (EVENT_OBJECT_LOCATIONCHANGE for OBJID_CARET)
-    /// 2. Win32 GetGUIThreadInfo (classic Win32 Edit/RichEdit/Scintilla/etc.)
+    /// Tracks the active text caret AND strictly verifies whether keyboard focus is inside
+    /// a real editable text input/editor/terminal so games, media players, and random keypresses
+    /// never measure WPM or show the pill.
+    ///
+    /// 4-layer text-focus & caret strategy:
+    /// 1. Real-time WinEvent hooks (FOREGROUND, FOCUS, and LOCATIONCHANGE for OBJID_CARET)
+    /// 2. Win32 GetGUIThreadInfo (classic Win32 Edit/RichEdit/Scintilla/etc.) + terminal class detection
     /// 3. MSAA AccessibleObjectFromWindow(OBJID_CARET) (Chromium/Firefox/Electron/VS Code/Office)
-    /// 4. Native UIA3 COM (CUIAutomation8 TextPattern2.GetCaretRange / TextPattern.GetSelection)
-    ///    on a dedicated background MTA thread so typing and rendering never block.
+    /// 4. Native UIA3 COM (ControlType Edit/ComboBox/Document + ValuePattern.IsReadOnly +
+    ///    TextPattern2.GetCaretRange(isActive) / TextPattern.GetSelection) on a dedicated MTA thread.
     /// </summary>
     internal sealed class CaretTracker : IDisposable
     {
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint EVENT_OBJECT_FOCUS = 0x8005;
         private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
         private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
-        private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
         private const int OBJID_CARET = -8;
         private const int CHILDID_SELF = 0;
 
+        private const int UIA_ValuePatternId = 10002;
         private const int UIA_TextPatternId = 10014;
         private const int UIA_TextPattern2Id = 10024;
+        private const int UIA_ComboBoxControlTypeId = 50003;
+        private const int UIA_EditControlTypeId = 50004;
+        private const int UIA_DocumentControlTypeId = 50030;
         private const int TextUnit_Character = 0;
         private const int TextPatternRangeEndpoint_Start = 0;
         private const int TextPatternRangeEndpoint_End = 1;
@@ -100,6 +111,9 @@ namespace LiveWPM
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetCursorPos(out POINT lpPoint);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
         [DllImport("oleacc.dll")]
         private static extern int AccessibleObjectFromWindow(
             IntPtr hwnd, uint dwId, ref Guid riid,
@@ -148,7 +162,7 @@ namespace LiveWPM
             [PreserveSig] int _15_GetCachedParent();
             [PreserveSig] int _16_GetCachedChildren();
             [PreserveSig] int _17_CurrentProcessId();
-            [PreserveSig] int _18_CurrentControlType();
+            [PreserveSig] int get_CurrentControlType(out int retVal);
             [PreserveSig] int _19_CurrentLocalizedControlType();
             [PreserveSig] int _20_CurrentName();
             [PreserveSig] int _21_CurrentAcceleratorKey();
@@ -173,6 +187,14 @@ namespace LiveWPM
             [PreserveSig] int get_CurrentBoundingRectangle(out RECT retVal);
         }
 
+        [ComImport, Guid("a94cd8b1-0844-4cd6-9d2d-640537ab39e9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IUIAutomationValuePattern
+        {
+            [PreserveSig] int _0_SetValue();
+            [PreserveSig] int _1_get_CurrentValue();
+            [PreserveSig] int get_CurrentIsReadOnly(out int retVal);
+        }
+
         [ComImport, Guid("32eba289-3583-42c9-9c59-3b6d9a1e9b6a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IUIAutomationTextPattern
         {
@@ -187,14 +209,12 @@ namespace LiveWPM
         [ComImport, Guid("506a921a-fcc9-409f-b23b-37eb74106872"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IUIAutomationTextPattern2
         {
-            // Inherited IUIAutomationTextPattern vtable slots (0..5)
             [PreserveSig] int _0_RangeFromPoint();
             [PreserveSig] int _1_RangeFromChild();
             [PreserveSig] int GetSelection(out IUIAutomationTextRangeArray ranges);
             [PreserveSig] int _3_GetVisibleRanges();
             [PreserveSig] int _4_DocumentRange();
             [PreserveSig] int _5_SupportedTextSelection();
-            // IUIAutomationTextPattern2 own vtable slots (6..7)
             [PreserveSig] int _6_RangeFromAnnotation();
             [PreserveSig] int GetCaretRange(out int isActive, out IUIAutomationTextRange range);
         }
@@ -224,23 +244,60 @@ namespace LiveWPM
         }
 
         private readonly WinEventDelegate _winEventProc;
-        private IntPtr _winEventHook = IntPtr.Zero;
+        private IntPtr _caretHook = IntPtr.Zero;
+        private IntPtr _focusHook = IntPtr.Zero;
+        private IntPtr _fgHook = IntPtr.Zero;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
 
         private readonly object _sync = new object();
         private CaretSample _latest;
+        private volatile bool _isTextInputFocused = false;
         private bool _focusedIsPassword = false;
         private IntPtr _lastForegroundHwnd = IntPtr.Zero;
-        private IntPtr _lastPwdCheckFg = IntPtr.Zero;
-        private IntPtr _lastPwdCheckFocus = IntPtr.Zero;
-        private double _lastPwdCheckTime = -100.0;
+        private IntPtr _lastUiaCheckFg = IntPtr.Zero;
+        private IntPtr _lastUiaCheckFocus = IntPtr.Zero;
+        private double _lastUiaCheckTime = -100.0;
         private double _lastWinEventTime = -100.0;
+        private double _lastKeyRecheckSignal = -100.0;
         private volatile bool _activeTracking = false;
+
+        public event Action TextFocusLost;
 
         public bool ActiveTracking
         {
             get { return _activeTracking; }
             set { _activeTracking = value; }
+        }
+
+        /// <summary>
+        /// Ultra-fast O(1) lock-free check used on the keyboard hook hot path so games
+        /// and non-text windows never measure WPM or wake the 120Hz loop.
+        /// </summary>
+        public bool IsTextInputFocused
+        {
+            get
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg != IntPtr.Zero && fg != _lastForegroundHwnd)
+                {
+                    // Foreground window changed before WinEvent fired -> treat as non-text until verified!
+                    RequestRefresh();
+                    return false;
+                }
+                if (!_isTextInputFocused)
+                {
+                    // Lightweight throttled background probe (max once per 220ms) for custom WebViews/Electron
+                    // fields focused without firing Win32 EVENT_OBJECT_FOCUS
+                    double now = _clock.Elapsed.TotalSeconds;
+                    if (now - _lastKeyRecheckSignal >= 0.22)
+                    {
+                        _lastKeyRecheckSignal = now;
+                        RequestRefresh();
+                    }
+                    return false;
+                }
+                return true;
+            }
         }
 
         private readonly AutoResetEvent _pollSignal = new AutoResetEvent(false);
@@ -254,15 +311,35 @@ namespace LiveWPM
 
         public void Start()
         {
-            if (_winEventHook == IntPtr.Zero)
+            if (_caretHook == IntPtr.Zero)
             {
-                _winEventHook = SetWinEventHook(
+                _caretHook = SetWinEventHook(
                     EVENT_OBJECT_LOCATIONCHANGE,
                     EVENT_OBJECT_LOCATIONCHANGE,
                     IntPtr.Zero,
                     _winEventProc,
                     0, 0,
-                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+                    WINEVENT_OUTOFCONTEXT);
+            }
+            if (_focusHook == IntPtr.Zero)
+            {
+                _focusHook = SetWinEventHook(
+                    EVENT_OBJECT_FOCUS,
+                    EVENT_OBJECT_FOCUS,
+                    IntPtr.Zero,
+                    _winEventProc,
+                    0, 0,
+                    WINEVENT_OUTOFCONTEXT);
+            }
+            if (_fgHook == IntPtr.Zero)
+            {
+                _fgHook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    IntPtr.Zero,
+                    _winEventProc,
+                    0, 0,
+                    WINEVENT_OUTOFCONTEXT);
             }
 
             if (_workerThread == null)
@@ -270,28 +347,17 @@ namespace LiveWPM
                 _workerThread = new Thread(WorkerLoop);
                 _workerThread.Name = "LiveWPM-CaretWorker";
                 _workerThread.IsBackground = true;
-                // MTA is recommended by Microsoft for UIA client calls to prevent cross-apartment deadlocks
                 _workerThread.SetApartmentState(ApartmentState.MTA);
                 _workerThread.Start();
             }
+
+            RequestRefresh();
         }
 
-        /// <summary>
-        /// Signals the background worker to refresh caret location (non-blocking, coalesced).
-        /// Kept ultra-fast so the low-level keyboard hook never stalls.
-        /// </summary>
         public void RequestRefresh()
         {
             if (_disposed) return;
-
-            try
-            {
-                _pollSignal.Set();
-            }
-            catch
-            {
-                // Ignore if disposed during shutdown
-            }
+            try { _pollSignal.Set(); } catch { }
         }
 
         public CaretSample GetLatest(bool allowMouseFallback)
@@ -300,31 +366,33 @@ namespace LiveWPM
             IntPtr fg = GetForegroundWindow();
 
             CaretSample snap;
+            bool textFocused;
             lock (_sync)
             {
-                // If user switched foreground window, invalidate stale caret from the previous window
                 if (fg != IntPtr.Zero && fg != _lastForegroundHwnd)
                 {
                     _lastForegroundHwnd = fg;
                     _focusedIsPassword = false;
-                    if (now - _latest.TimestampSeconds > 0.15)
-                    {
-                        _latest.HasCaret = false;
-                        _latest.IsPasswordField = false;
-                    }
+                    _isTextInputFocused = false;
+                    _latest.HasCaret = false;
+                    _latest.IsTextInputFocused = false;
+                    _latest.IsPasswordField = false;
                 }
                 snap = _latest;
                 snap.IsPasswordField = _focusedIsPassword;
+                textFocused = _isTextInputFocused;
+                snap.IsTextInputFocused = textFocused;
             }
 
-            if (snap.IsPasswordField)
+            if (snap.IsPasswordField || !textFocused)
                 return snap;
 
-            // Caret sample valid for up to 2.5s within the same window
+            // Caret sample valid for up to 2.5s within the same focused text field
             if (snap.HasCaret && (now - snap.TimestampSeconds) < 2.5)
                 return snap;
 
-            if (allowMouseFallback)
+            // Mouse fallback ONLY when we already confirmed keyboard focus is inside a real text input!
+            if (allowMouseFallback && textFocused)
             {
                 POINT pt;
                 if (GetCursorPos(out pt))
@@ -332,6 +400,7 @@ namespace LiveWPM
                     return new CaretSample
                     {
                         HasCaret = true,
+                        IsTextInputFocused = true,
                         IsPasswordField = false,
                         Rect = new Rectangle(pt.X, pt.Y, 2, 20),
                         TimestampSeconds = now
@@ -339,40 +408,61 @@ namespace LiveWPM
                 }
             }
 
-            return new CaretSample { HasCaret = false, IsPasswordField = false };
+            return new CaretSample { HasCaret = false, IsTextInputFocused = textFocused, IsPasswordField = false };
         }
 
         private void WinEventCallback(
             IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
             int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
         {
-            if (idObject != OBJID_CARET || hwnd == IntPtr.Zero) return;
-
-            try
+            if (eventType == EVENT_SYSTEM_FOREGROUND)
             {
-                IAccessible acc;
-                object varChild;
-                int hr = AccessibleObjectFromEvent(hwnd, idObject, idChild, out acc, out varChild);
-                if (hr == 0 && acc != null)
+                bool wasFocused = _isTextInputFocused;
+                lock (_sync)
                 {
-                    try
+                    if (hwnd != IntPtr.Zero) _lastForegroundHwnd = hwnd;
+                    _isTextInputFocused = false;
+                    _focusedIsPassword = false;
+                    _latest.HasCaret = false;
+                    _latest.IsTextInputFocused = false;
+                    _latest.IsPasswordField = false;
+                }
+                if (wasFocused) RaiseTextFocusLost();
+                RequestRefresh();
+                return;
+            }
+
+            if (eventType == EVENT_OBJECT_FOCUS)
+            {
+                RequestRefresh();
+                return;
+            }
+
+            if (eventType == EVENT_OBJECT_LOCATIONCHANGE && idObject == OBJID_CARET && hwnd != IntPtr.Zero)
+            {
+                try
+                {
+                    IAccessible acc;
+                    object varChild;
+                    int hr = AccessibleObjectFromEvent(hwnd, idObject, idChild, out acc, out varChild);
+                    if (hr == 0 && acc != null)
                     {
-                        int x, y, w, h;
-                        acc.accLocation(out x, out y, out w, out h, varChild ?? CHILDID_SELF);
-                        if (IsReasonableCaretRect(x, y, w, h))
+                        try
                         {
-                            PublishCaret(new Rectangle(x, y, Math.Max(1, w), Math.Max(12, h)), true);
+                            int x, y, w, h;
+                            acc.accLocation(out x, out y, out w, out h, varChild ?? CHILDID_SELF);
+                            if (IsReasonableCaretRect(x, y, w, h))
+                            {
+                                PublishCaret(new Rectangle(x, y, Math.Max(1, w), Math.Max(12, h)), true, true);
+                            }
+                        }
+                        finally
+                        {
+                            Marshal.ReleaseComObject(acc);
                         }
                     }
-                    finally
-                    {
-                        Marshal.ReleaseComObject(acc);
-                    }
                 }
-            }
-            catch
-            {
-                // Target app may close or deny accessibility queries mid-event.
+                catch { }
             }
         }
 
@@ -383,14 +473,12 @@ namespace LiveWPM
 
             while (!_disposed)
             {
-                // Poll continuously at ~40Hz while the pill is actively visible, or sleep completely when idle
                 int waitMs = _activeTracking ? 24 : Timeout.Infinite;
                 bool signaled = _pollSignal.WaitOne(waitMs);
                 if (_disposed) break;
 
                 if (signaled)
                 {
-                    // Short 6ms settle lets the target app commit the new caret position after WM_KEYDOWN
                     Thread.Sleep(6);
                     if (_disposed) break;
                     _pollSignal.Reset();
@@ -400,10 +488,7 @@ namespace LiveWPM
                 {
                     PollActiveCaret(ref uia, ref uiaTried);
                 }
-                catch
-                {
-                    // Never crash worker on misbehaving target apps
-                }
+                catch { }
             }
 
             if (uia != null)
@@ -417,73 +502,143 @@ namespace LiveWPM
             double now = _clock.Elapsed.TotalSeconds;
 
             IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+            {
+                UpdateTextFocusState(false, false);
+                return;
+            }
+
             IntPtr focusHwnd = fg;
             Rectangle guiRect = Rectangle.Empty;
             bool gotGui = TryGetGuiThreadInfoSnapshot(fg, out focusHwnd, out guiRect);
+            bool isTerminalClass = IsKnownTerminalWindow(fg) || (focusHwnd != fg && IsKnownTerminalWindow(focusHwnd));
 
-            // 1. Check if WinEvent pushed an ultra-fresh caret within the last 80ms
             bool recentWinEvent;
             lock (_sync)
             {
+                _lastForegroundHwnd = fg;
                 recentWinEvent = _latest.HasCaret && (now - _lastWinEventTime) < 0.08;
             }
 
-            bool publishedFastCaret = false;
+            bool hasLiveCaret = recentWinEvent;
             if (!recentWinEvent)
             {
-                // 2. Ultra-fast Win32 GetGUIThreadInfo (<0.05ms)
                 if (gotGui)
                 {
-                    PublishCaret(guiRect, false);
-                    publishedFastCaret = true;
+                    PublishCaret(guiRect, false, true);
+                    hasLiveCaret = true;
                 }
                 else
                 {
-                    // 3. Fast MSAA OBJID_CARET (~0.4ms — Chrome, Edge, VS Code, Electron, Firefox, Discord, Office)
                     Rectangle msaaRect;
                     if (TryGetMsaaCaret(focusHwnd, out msaaRect))
                     {
-                        PublishCaret(msaaRect, false);
-                        publishedFastCaret = true;
+                        PublishCaret(msaaRect, false, true);
+                        hasLiveCaret = true;
                     }
                 }
             }
 
-            // 4. Lazy-init UIA3 only when actually needed (avoids loading UIAutomationCore.dll & RPC threads while idle)
-            bool needPwdCheck = (fg != _lastPwdCheckFg) || (focusHwnd != _lastPwdCheckFocus) || ((now - _lastPwdCheckTime) >= 0.30);
-            bool needCaretFromUia = !recentWinEvent && !publishedFastCaret;
-            if (needCaretFromUia || needPwdCheck)
+            bool needUiaCheck = !hasLiveCaret
+                || (fg != _lastUiaCheckFg)
+                || (focusHwnd != _lastUiaCheckFocus)
+                || ((now - _lastUiaCheckTime) >= 0.28);
+
+            if (needUiaCheck)
             {
                 if (!uiaTried)
                 {
                     uiaTried = true;
                     try { uia = (IUIAutomation)new CUIAutomation8(); } catch { uia = null; }
                 }
+
                 if (uia != null)
                 {
                     bool isPassword = false;
+                    bool isEditableUia = false;
                     Rectangle uiaExactRect = Rectangle.Empty;
                     Rectangle uiaBoxFallback = Rectangle.Empty;
                     bool gotUiaBox = false;
 
-                    bool gotUiaExact = TryGetUiaCaret(uia, needCaretFromUia, out uiaExactRect, out uiaBoxFallback, out gotUiaBox, out isPassword);
-                    _lastPwdCheckFg = fg;
-                    _lastPwdCheckFocus = focusHwnd;
-                    _lastPwdCheckTime = now;
-                    SetPasswordState(isPassword);
+                    bool gotUiaExact = TryGetUiaCaretAndFocus(
+                        uia,
+                        !hasLiveCaret,
+                        out isEditableUia,
+                        out uiaExactRect,
+                        out uiaBoxFallback,
+                        out gotUiaBox,
+                        out isPassword);
 
-                    if (needCaretFromUia)
+                    _lastUiaCheckFg = fg;
+                    _lastUiaCheckFocus = focusHwnd;
+                    _lastUiaCheckTime = now;
+
+                    bool confirmedText = hasLiveCaret || isEditableUia || isTerminalClass;
+                    UpdateTextFocusState(confirmedText, isPassword);
+
+                    if (!hasLiveCaret && confirmedText && !isPassword)
                     {
                         if (gotUiaExact && IsReasonableCaretRect(uiaExactRect.X, uiaExactRect.Y, uiaExactRect.Width, uiaExactRect.Height))
                         {
-                            PublishCaret(uiaExactRect, false);
+                            PublishCaret(uiaExactRect, false, true);
                         }
-                        else if (gotUiaBox)
+                        else if (gotUiaBox && isEditableUia)
                         {
-                            PublishCaret(uiaBoxFallback, false);
+                            PublishCaret(uiaBoxFallback, false, true);
                         }
                     }
                 }
+                else
+                {
+                    UpdateTextFocusState(hasLiveCaret || isTerminalClass, false);
+                }
+            }
+            else if (hasLiveCaret || isTerminalClass)
+            {
+                UpdateTextFocusState(true, _focusedIsPassword);
+            }
+        }
+
+        private void UpdateTextFocusState(bool isTextFocused, bool isPassword)
+        {
+            bool lostFocus = false;
+            lock (_sync)
+            {
+                if (_isTextInputFocused && !isTextFocused)
+                    lostFocus = true;
+                _isTextInputFocused = isTextFocused;
+                _focusedIsPassword = isPassword;
+                _latest.IsTextInputFocused = isTextFocused;
+                _latest.IsPasswordField = isPassword;
+                if (!isTextFocused)
+                    _latest.HasCaret = false;
+            }
+            if (lostFocus) RaiseTextFocusLost();
+        }
+
+        private void RaiseTextFocusLost()
+        {
+            Action h = TextFocusLost;
+            if (h != null) h();
+        }
+
+        private static bool IsKnownTerminalWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            try
+            {
+                var sb = new StringBuilder(64);
+                if (GetClassName(hwnd, sb, sb.Capacity) <= 0) return false;
+                string cls = sb.ToString();
+                return string.Equals(cls, "ConsoleWindowClass", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cls, "CASCADIA_HOSTING_WINDOW_CLASS", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cls, "mintty", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cls, "VirtualConsoleClass", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(cls, "org.wezfurlong.wezterm", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -550,14 +705,16 @@ namespace LiveWPM
             }
         }
 
-        private static bool TryGetUiaCaret(
+        private static bool TryGetUiaCaretAndFocus(
             IUIAutomation uia,
             bool queryCaretRect,
+            out bool isEditableText,
             out Rectangle exactRect,
             out Rectangle boxFallback,
             out bool hasBoxFallback,
             out bool isPassword)
         {
+            isEditableText = false;
             exactRect = Rectangle.Empty;
             boxFallback = Rectangle.Empty;
             hasBoxFallback = false;
@@ -575,10 +732,44 @@ namespace LiveWPM
                     isPassword = true;
                 }
 
-                if (!queryCaretRect)
-                    return false;
+                int controlType = 0;
+                focused.get_CurrentControlType(out controlType);
 
-                // Try TextPattern2.GetCaretRange first (most accurate in modern Windows apps)
+                bool hasWritableValue = false;
+                bool isExplicitlyReadOnly = false;
+                object vpObj = null;
+                if (focused.GetCurrentPattern(UIA_ValuePatternId, out vpObj) == 0 && vpObj != null)
+                {
+                    try
+                    {
+                        var vp = vpObj as IUIAutomationValuePattern;
+                        if (vp != null)
+                        {
+                            int ro;
+                            if (vp.get_CurrentIsReadOnly(out ro) == 0)
+                            {
+                                if (ro != 0) isExplicitlyReadOnly = true;
+                                else hasWritableValue = true;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.ReleaseComObject(vpObj);
+                    }
+                }
+
+                // Edit controls are editable text inputs unless marked read-only
+                if (controlType == UIA_EditControlTypeId && !isExplicitlyReadOnly)
+                    isEditableText = true;
+                // ComboBox is editable ONLY if it exposes a writable ValuePattern (e.g. browser address bar)
+                else if (controlType == UIA_ComboBoxControlTypeId && hasWritableValue)
+                    isEditableText = true;
+                // Document (Word, VS Code, Notion, contenteditable) with writable ValuePattern
+                else if (controlType == UIA_DocumentControlTypeId && hasWritableValue)
+                    isEditableText = true;
+
+                // Check TextPattern2.GetCaretRange — isActive != 0 proves a live typing caret exists!
                 object tp2Obj = null;
                 if (focused.GetCurrentPattern(UIA_TextPattern2Id, out tp2Obj) == 0 && tp2Obj != null)
                 {
@@ -593,8 +784,12 @@ namespace LiveWPM
                             {
                                 try
                                 {
-                                    if (TryExtractCaretFromRange(range, out exactRect))
-                                        return true;
+                                    if (isActive != 0 && !isExplicitlyReadOnly)
+                                    {
+                                        isEditableText = true;
+                                        if (queryCaretRect && TryExtractCaretFromRange(range, out exactRect))
+                                            return true;
+                                    }
                                 }
                                 finally
                                 {
@@ -609,7 +804,10 @@ namespace LiveWPM
                     }
                 }
 
-                // Fallback to TextPattern.GetSelection
+                if (!isEditableText || !queryCaretRect)
+                    return false;
+
+                // Fallback to TextPattern.GetSelection ONLY after element is confirmed editable!
                 object tpObj = null;
                 if (focused.GetCurrentPattern(UIA_TextPatternId, out tpObj) == 0 && tpObj != null)
                 {
@@ -654,17 +852,20 @@ namespace LiveWPM
                     }
                 }
 
-                // Record single-line text box bounding rect ONLY as a lower-priority fallback after Win32 & MSAA
-                RECT elemRect;
-                if (focused.get_CurrentBoundingRectangle(out elemRect) == 0)
+                // Single-line bounding box fallback ONLY for confirmed Edit/editable ComboBox controls!
+                if (controlType == UIA_EditControlTypeId || (controlType == UIA_ComboBoxControlTypeId && hasWritableValue))
                 {
-                    int ew = elemRect.Right - elemRect.Left;
-                    int eh = elemRect.Bottom - elemRect.Top;
-                    if (ew >= 40 && ew <= 1400 && eh >= 16 && eh <= 64 &&
-                        IsReasonableCaretRect(elemRect.Right - 4, elemRect.Top, 2, eh))
+                    RECT elemRect;
+                    if (focused.get_CurrentBoundingRectangle(out elemRect) == 0)
                     {
-                        boxFallback = new Rectangle(elemRect.Right - 4, elemRect.Top, 2, eh);
-                        hasBoxFallback = true;
+                        int ew = elemRect.Right - elemRect.Left;
+                        int eh = elemRect.Bottom - elemRect.Top;
+                        if (ew >= 40 && ew <= 1400 && eh >= 16 && eh <= 64 &&
+                            IsReasonableCaretRect(elemRect.Left + 12, elemRect.Top, 2, eh))
+                        {
+                            boxFallback = new Rectangle(elemRect.Left + 12, elemRect.Top, 2, eh);
+                            hasBoxFallback = true;
+                        }
                     }
                 }
             }
@@ -685,11 +886,9 @@ namespace LiveWPM
         {
             rect = Rectangle.Empty;
 
-            // Direct bounding rectangle of the caret / selection range
             double[] rects;
             if (range.GetBoundingRectangles(out rects) == 0 && rects != null && rects.Length >= 4)
             {
-                // Use the last rect's right edge (end of selection or caret rect itself)
                 int i = rects.Length - 4;
                 int x = (int)Math.Round(rects[i] + rects[i + 2]);
                 int y = (int)Math.Round(rects[i + 1]);
@@ -701,8 +900,6 @@ namespace LiveWPM
                 }
             }
 
-            // Degenerate caret range at end-of-line often returns empty bounding rects;
-            // clone and step Start back 1 character so its right edge gives the exact caret position!
             IUIAutomationTextRange clone = null;
             try
             {
@@ -725,7 +922,6 @@ namespace LiveWPM
                         }
                     }
 
-                    // If at start of text, try expanding forward 1 character and take its left edge
                     if (clone.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, 1, out moved) == 0 && moved != 0)
                     {
                         if (clone.GetBoundingRectangles(out rects) == 0 && rects != null && rects.Length >= 4)
@@ -742,10 +938,7 @@ namespace LiveWPM
                     }
                 }
             }
-            catch
-            {
-                // Ignore clone failures
-            }
+            catch { }
             finally
             {
                 if (clone != null)
@@ -755,25 +948,18 @@ namespace LiveWPM
             return false;
         }
 
-        private void SetPasswordState(bool isPassword)
-        {
-            lock (_sync)
-            {
-                _focusedIsPassword = isPassword;
-                _latest.IsPasswordField = isPassword;
-            }
-        }
-
-        private void PublishCaret(Rectangle rect, bool fromWinEvent)
+        private void PublishCaret(Rectangle rect, bool fromWinEvent, bool textFocused)
         {
             double now = _clock.Elapsed.TotalSeconds;
             IntPtr fg = GetForegroundWindow();
             lock (_sync)
             {
                 if (fg != IntPtr.Zero) _lastForegroundHwnd = fg;
+                _isTextInputFocused = textFocused;
                 _latest = new CaretSample
                 {
                     HasCaret = !rect.IsEmpty,
+                    IsTextInputFocused = textFocused,
                     IsPasswordField = _focusedIsPassword,
                     Rect = rect,
                     TimestampSeconds = now
@@ -784,7 +970,6 @@ namespace LiveWPM
 
         private static bool IsReasonableCaretRect(int x, int y, int w, int h)
         {
-            // Reject uninitialized (0,0) and absurdly huge rectangles
             if (x == 0 && y == 0 && w <= 2 && h <= 2) return false;
             if (x < -16000 || x > 32000 || y < -16000 || y > 32000) return false;
             if (h < 4 || h > 240) return false;
@@ -795,16 +980,12 @@ namespace LiveWPM
         public void Dispose()
         {
             _disposed = true;
-            if (_winEventHook != IntPtr.Zero)
-            {
-                UnhookWinEvent(_winEventHook);
-                _winEventHook = IntPtr.Zero;
-            }
+            if (_caretHook != IntPtr.Zero) { UnhookWinEvent(_caretHook); _caretHook = IntPtr.Zero; }
+            if (_focusHook != IntPtr.Zero) { UnhookWinEvent(_focusHook); _focusHook = IntPtr.Zero; }
+            if (_fgHook != IntPtr.Zero) { UnhookWinEvent(_fgHook); _fgHook = IntPtr.Zero; }
             try { _pollSignal.Set(); } catch { }
             if (_workerThread != null && _workerThread.IsAlive)
-            {
                 _workerThread.Join(300);
-            }
             _pollSignal.Dispose();
         }
     }

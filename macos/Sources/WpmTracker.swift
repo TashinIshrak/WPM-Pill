@@ -79,6 +79,7 @@ final class WpmTracker {
     private var _isActivelyTyping: Bool = false
 
     var onTypingActivity: (() -> Void)?
+    var canRecordTyping: (() -> Bool)?
     var isActivelyTyping: Bool {
         lock.lock(); defer { lock.unlock() }
         return _isActivelyTyping
@@ -398,6 +399,10 @@ final class WpmTracker {
             lock.unlock()
         }
         guard isFirstPress else { return }
+
+        if let gate = canRecordTyping, !gate() {
+            return
+        }
 
         if vk == Self.vkBackspace {
             var wasActive = false

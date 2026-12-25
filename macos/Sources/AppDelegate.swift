@@ -62,8 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.onStateChanged = { [weak self] in
             self?.onUpdaterStateChanged()
         }
+        wpm.canRecordTyping = { [weak self] in
+            self?.caret.isTextInputFocused ?? false
+        }
         wpm.onTypingActivity = { [weak self] in
             self?.onTypingWake()
+        }
+        caret.onTextFocusLost = { [weak self] in
+            self?.wpm.reset()
         }
 
         setupMenuBarItem()
@@ -159,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ? caret.getLatest(allowMouseFallback: settings.fallbackToMouse)
             : CaretSample()
 
-        if settings.hideInPasswordFields && caretSample.isPasswordField {
+        if !caretSample.isTextInputFocused || !caretSample.hasCaret || (settings.hideInPasswordFields && caretSample.isPasswordField) {
             shouldShow = false
         }
 

@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include <X11/XKBlib.h>
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/keysym.h>
@@ -74,6 +75,25 @@ bool isPasswordAccessible(AtspiAccessible* acc) {
         return false;
     }
     return role == ATSPI_ROLE_PASSWORD_TEXT;
+}
+
+bool isEditableTextAccessible(AtspiAccessible* acc) {
+    if (!acc) return false;
+    GError* err = nullptr;
+    AtspiRole role = atspi_accessible_get_role(acc, &err);
+    if (err) g_clear_error(&err);
+
+    if (role == ATSPI_ROLE_ENTRY || role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_PASSWORD_TEXT) {
+        return true;
+    }
+
+    AtspiStateSet* states = atspi_accessible_get_state_set(acc);
+    bool editable = false;
+    if (states) {
+        editable = atspi_state_set_contains(states, ATSPI_STATE_EDITABLE) != FALSE;
+        g_object_unref(states);
+    }
+    return editable;
 }
 
 void onAtSpiCaretMoved(AtspiEvent* event, void* userData) {
@@ -198,6 +218,8 @@ void InputCaretEngine::runXInputLoop() {
     XISetMask(maskBytes, XI_RawKeyRelease);
 
     XISelectEvents(dpy, DefaultRootWindow(dpy), &evMask, 1);
+    XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
+    Atom activeWinAtom = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
     XFlush(dpy);
     xinputActive_.store(true, std::memory_order_relaxed);
 
@@ -208,6 +230,18 @@ void InputCaretEngine::runXInputLoop() {
         while (XPending(dpy) > 0) {
             XEvent ev{};
             XNextEvent(dpy, &ev);
+
+            // Real-time window switch detection (catches alt-tabbing into Steam/OpenGL/Vulkan games
+            // immediately BEFORE any keypresses happen!)
+            if (ev.type == PropertyNotify && ev.xproperty.atom == activeWinAtom) {
+                if (focusedIsTextInput_.exchange(false, std::memory_order_relaxed)) {
+                    tracker_.reset();
+                    std::lock_guard<std::mutex> lock(caretMutex_);
+                    latestCaret_.valid = false;
+                }
+                continue;
+            }
+
             if (ev.xcookie.type != GenericEvent || ev.xcookie.extension != xiOpcode) {
                 continue;
             }
@@ -222,6 +256,12 @@ void InputCaretEngine::runXInputLoop() {
             if (evType == XI_RawKeyRelease) {
                 if (kc < 256) keyDownAt[kc] = 0.0;
             } else if (evType == XI_RawKeyPress && !settings_.paused) {
+                // Strictly ignore keystrokes when keyboard focus is NOT inside an editable text field!
+                if (!focusedIsTextInput_.load(std::memory_order_relaxed)) {
+                    XFreeEventData(dpy, &ev.xcookie);
+                    continue;
+                }
+
                 XkbStateRec xkbState{};
                 XkbGetState(dpy, XkbUseCoreKbd, &xkbState);
                 const unsigned int mods = xkbState.mods;
@@ -336,7 +376,15 @@ void InputCaretEngine::handleAtSpiFocusEvent(void* accessibleSource, bool focuse
     if (!focused || !accessibleSource) return;
     auto* acc = static_cast<AtspiAccessible*>(accessibleSource);
     const bool isPwd = isPasswordAccessible(acc);
+    const bool editable = isEditableTextAccessible(acc);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
+    const bool wasText = focusedIsTextInput_.exchange(editable, std::memory_order_relaxed);
+    if (!editable) {
+        if (wasText) tracker_.reset();
+        std::lock_guard<std::mutex> lock(caretMutex_);
+        latestCaret_.valid = false;
+        return;
+    }
     if (!isPwd) {
         scheduleAtSpiCaretRefresh(accessibleSource, -1);
     }
@@ -346,7 +394,10 @@ void InputCaretEngine::handleAtSpiCaretEvent(void* accessibleSource, long caretO
     if (!accessibleSource) return;
     auto* acc = static_cast<AtspiAccessible*>(accessibleSource);
     const bool isPwd = isPasswordAccessible(acc);
+    const bool editable = isEditableTextAccessible(acc);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
+    if (!editable) return;
+    focusedIsTextInput_.store(true, std::memory_order_relaxed);
     if (isPwd) return;
     scheduleAtSpiCaretRefresh(accessibleSource, caretOffset);
 }
@@ -361,7 +412,10 @@ void InputCaretEngine::handleAtSpiTextEvent(
     if (!accessibleSource) return;
     auto* acc = static_cast<AtspiAccessible*>(accessibleSource);
     const bool isPwd = isPasswordAccessible(acc);
+    const bool editable = isEditableTextAccessible(acc);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
+    if (!editable) return;
+    focusedIsTextInput_.store(true, std::memory_order_relaxed);
     if (isPwd) return;
 
     // Feed anonymous rhythm into WpmTracker (for native Wayland apps where XInput2 doesn't fire;
@@ -517,6 +571,10 @@ void InputCaretEngine::performAtSpiCaretQuery() {
 }
 
 CaretRect InputCaretEngine::resolveAnchor(bool allowMouseFallback) {
+    if (!focusedIsTextInput_.load(std::memory_order_relaxed)) {
+        return {};
+    }
+
     const double now = WpmTracker::nowSeconds();
     {
         std::lock_guard<std::mutex> lock(caretMutex_);
@@ -525,6 +583,7 @@ CaretRect InputCaretEngine::resolveAnchor(bool allowMouseFallback) {
         }
     }
 
+    // Mouse fallback ONLY when confirmed inside an editable text field!
     if (allowMouseFallback) {
         GdkDisplay* display = gdk_display_get_default();
         if (display) {

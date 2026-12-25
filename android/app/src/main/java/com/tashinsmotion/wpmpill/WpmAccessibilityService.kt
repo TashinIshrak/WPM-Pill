@@ -142,6 +142,9 @@ class WpmAccessibilityService : AccessibilityService() {
                 focusedIsPassword = false
                 latestAnchor = CaretAnchor()
                 lastLayer1TimeSec = -100.0
+                tracker.reset()
+                overlay.hideImmediately()
+                stopFrameLoop()
             }
 
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
@@ -149,6 +152,10 @@ class WpmAccessibilityService : AccessibilityService() {
                 if (event.isPassword) {
                     focusedIsPassword = true
                     overlay.hideImmediately()
+                    return
+                }
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && !isEditableTextEvent(event)) {
+                    latestAnchor = CaretAnchor()
                     return
                 }
                 val caretHint = if (event.toIndex >= 0) event.toIndex else -1
@@ -163,6 +170,8 @@ class WpmAccessibilityService : AccessibilityService() {
                     overlay.hideImmediately()
                     return
                 }
+                // Strictly ignore non-editable TextView counters/timers/game HUD updates!
+                if (!isEditableTextEvent(event)) return
 
                 val added = event.addedCount
                 val removed = event.removedCount
@@ -371,6 +380,28 @@ class WpmAccessibilityService : AccessibilityService() {
             estBottom = estTop + lineH
         }
         return RectF(estX, estTop, estX + 2f, estBottom)
+    }
+
+    private fun isEditableTextEvent(event: AccessibilityEvent): Boolean {
+        val src = try { event.source } catch (_: Throwable) { null }
+        if (src != null) {
+            if (src.isEditable) return true
+            val srcCls = src.className?.toString()
+            if (isEditableClassName(srcCls)) return true
+            return false
+        }
+        return isEditableClassName(event.className?.toString())
+    }
+
+    private fun isEditableClassName(cls: String?): Boolean {
+        if (cls.isNullOrEmpty()) return false
+        return cls.contains("EditText", ignoreCase = true) ||
+            cls.contains("AutoCompleteTextView", ignoreCase = true) ||
+            cls.contains("TextInput", ignoreCase = true) ||
+            cls.contains("WebView", ignoreCase = true) ||
+            cls.contains("RichEdit", ignoreCase = true) ||
+            cls.contains("Compose", ignoreCase = true) ||
+            cls.contains("Editor", ignoreCase = true)
     }
 
     private fun isPasswordInputType(inputType: Int): Boolean {
