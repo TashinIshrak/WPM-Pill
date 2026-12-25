@@ -5,6 +5,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.text.InputType
 import android.view.Choreographer
 import android.view.accessibility.AccessibilityEvent
@@ -21,13 +23,10 @@ data class CaretAnchor(
 /**
  * Listen-only Android AccessibilityService driving WPMPill across every app.
  * - Zero keylogging: inspects only text deltas / delimiter category / line offsets; never stores text.
- * - 3-Layer Live Caret Tracking:
- *   1. Exact OS character bounding box via AccessibilityNodeInfo.refreshWithExtraData
- *      (EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY, API 26+) -> pixel-exact caret X/Y in EditText,
- *      WhatsApp, Notes, Keep, Messages, Telegram, Gmail, Compose, etc.
- *   2. Smart proportional caret estimation inside getBoundsInScreen() for custom WebViews
- *      that do not expose character locations.
- *   3. Clean focused-box fallback.
+ * - Non-blocking Caret Worker Thread (10ms layout settle coalescing, matching Windows CaretTracker):
+ *   Never runs synchronous Binder IPC on the Main / Choreographer VSync thread!
+ * - Anti-jitter Layer 1 lock-in: once exact character bounds (EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY)
+ *   succeed in an app, transient misses never bounce back to Layer 2 estimation.
  * - Auto-hides inside password fields (node.isPassword or password inputType).
  * - Event-driven VSync Choreographer loop (60/90/120 Hz): completely stopped when idle -> 0.00% idle CPU.
  */
@@ -45,10 +44,23 @@ class WpmAccessibilityService : AccessibilityService() {
     private lateinit var tracker: WpmTracker
     private lateinit var overlay: PillOverlay
 
+    private var caretThread: HandlerThread? = null
+    private var caretHandler: Handler? = null
+
     private var frameLoopRunning = false
     private var lastFrameNanos = 0L
-    private var latestAnchor = CaretAnchor()
-    private var focusedIsPassword = false
+
+    @Volatile private var latestAnchor = CaretAnchor()
+    @Volatile private var focusedIsPassword = false
+
+    // Anti-jitter state (thread-safe handoff between Main event thread and caretThread)
+    private var lastLayer1TimeSec = -100.0
+    @Volatile private var pendingCaretHint = -1
+    @Volatile private var pendingCharCountHint = 0
+    @Volatile private var pendingLineIndexHint = 0
+    @Volatile private var pendingColInLineHint = 0
+    @Volatile private var caretRefreshScheduled = false
+    @Volatile private var caretPollDirty = false
 
     private val settingsListener: () -> Unit = {
         if (::settings.isInitialized && settings.paused) {
@@ -93,11 +105,27 @@ class WpmAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val backgroundCaretPoll = Runnable {
+        caretPollDirty = false
+        pollFocusedCaretOnWorker()
+        if (caretPollDirty) {
+            caretPollDirty = false
+            caretHandler?.postDelayed(this, 10L)
+        } else {
+            caretRefreshScheduled = false
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         settings = SettingsStore.get(this)
         tracker = WpmTracker(settings)
         overlay = PillOverlay(this)
+
+        val ht = HandlerThread("WPMPill-CaretWorker", android.os.Process.THREAD_PRIORITY_DISPLAY)
+        ht.start()
+        caretThread = ht
+        caretHandler = Handler(ht.looper)
 
         tracker.onTypingActivity = { wakeFrameLoop() }
         SettingsStore.addListener(settingsListener)
@@ -111,17 +139,29 @@ class WpmAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 focusedIsPassword = false
                 latestAnchor = CaretAnchor()
+                lastLayer1TimeSec = -100.0
             }
 
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
+                if (event.isPassword) {
+                    focusedIsPassword = true
+                    overlay.hideImmediately()
+                    return
+                }
                 val caretHint = if (event.toIndex >= 0) event.toIndex else -1
-                val textHint = event.text?.firstOrNull()
-                updateCaretFromNode(event.source, event.isPassword, caretHint, textHint)
+                captureTextLineMetrics(event.text?.firstOrNull(), caretHint)
+                scheduleCaretPoll(delayMs = 8L)
             }
 
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
                 if (settings.paused) return
+                if (event.isPassword) {
+                    focusedIsPassword = true
+                    overlay.hideImmediately()
+                    return
+                }
+
                 val added = event.addedCount
                 val removed = event.removedCount
                 val fullText = event.text?.firstOrNull()
@@ -131,11 +171,8 @@ class WpmAccessibilityService : AccessibilityService() {
                     else -> -1
                 }
 
-                updateCaretFromNode(event.source, event.isPassword, caretHint, fullText)
-                if (settings.hideInPasswordFields && focusedIsPassword) {
-                    overlay.hideImmediately()
-                    return
-                }
+                captureTextLineMetrics(fullText, caretHint)
+                scheduleCaretPoll(delayMs = 12L)
 
                 var lastChar: Char? = null
                 if (added > 0 && fullText != null && fullText.isNotEmpty()) {
@@ -155,6 +192,10 @@ class WpmAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         SettingsStore.removeListener(settingsListener)
         stopFrameLoop()
+        caretHandler?.removeCallbacksAndMessages(null)
+        caretThread?.quitSafely()
+        caretThread = null
+        caretHandler = null
         if (::overlay.isInitialized) overlay.hideImmediately()
         instance = null
         liveWpm = 0
@@ -167,42 +208,73 @@ class WpmAccessibilityService : AccessibilityService() {
         overlay.setDragCalibration(enable, settings)
     }
 
-    private fun updateCaretFromNode(
-        source: AccessibilityNodeInfo?,
-        eventIsPassword: Boolean,
-        caretHint: Int,
-        eventText: CharSequence?
-    ) {
-        if (eventIsPassword) {
-            focusedIsPassword = true
+    /**
+     * Captures only anonymous numeric line/column offsets up to caretHint (zero characters stored)
+     * in O(n) microseconds on the event callback without any Binder IPC.
+     */
+    private fun captureTextLineMetrics(text: CharSequence?, caretHint: Int) {
+        pendingCaretHint = caretHint
+        if (text != null) {
+            pendingCharCountHint = text.length
+            val end = (if (caretHint >= 0) caretHint else text.length).coerceIn(0, text.length)
+            var lines = 0
+            var lastNl = -1
+            for (i in 0 until end) {
+                if (text[i] == '\n') {
+                    lines++
+                    lastNl = i
+                }
+            }
+            pendingLineIndexHint = lines
+            pendingColInLineHint = end - lastNl - 1
+        }
+    }
+
+    private fun scheduleCaretPoll(delayMs: Long) {
+        val h = caretHandler ?: return
+        if (caretRefreshScheduled) {
+            // Coalesce without cancelling -> never starves caret updates during rapid typing!
+            caretPollDirty = true
             return
         }
-        val node = source ?: try {
+        caretRefreshScheduled = true
+        h.postDelayed(backgroundCaretPoll, delayMs)
+    }
+
+    /**
+     * Runs on dedicated background HandlerThread so Binder IPC never stalls 120Hz Choreographer rendering.
+     */
+    private fun pollFocusedCaretOnWorker() {
+        val node = try {
             findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         } catch (_: Throwable) {
             null
         } ?: return
-        focusedIsPassword = node.isPassword || isPasswordInputType(node.inputType)
-        if (focusedIsPassword) return
+
+        val isPwd = node.isPassword || isPasswordInputType(node.inputType)
+        focusedIsPassword = isPwd
+        if (isPwd) return
 
         val box = Rect()
         node.getBoundsInScreen(box)
         val hasBox = !box.isEmpty && box.width() >= 20 && box.height() >= 14
 
-        // Resolve best known caret index inside the focused text control
         val selEnd = node.textSelectionEnd
-        val nodeTextLen = node.text?.length ?: eventText?.length ?: 0
+        val caretHint = pendingCaretHint
         val caretIndex = when {
             selEnd >= 0 -> selEnd
             caretHint >= 0 -> caretHint
-            else -> nodeTextLen
-        }.coerceIn(0, max(0, max(nodeTextLen, caretHint)))
+            else -> pendingCharCountHint
+        }.coerceAtLeast(0)
 
-        // Layer 1: Exact character screen bounds via Android API 26+ refreshWithExtraData
+        val nowSec = WpmTracker.nowSeconds()
+
+        // Layer 1: Exact OS character screen bounds via API 26+ EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
         val exactRect = queryExactCaretRect(node, caretIndex)
             ?: if (caretIndex > 1) queryExactCaretRect(node, caretIndex - 1) else null
 
         if (exactRect != null) {
+            lastLayer1TimeSec = nowSec
             latestAnchor = CaretAnchor(
                 rect = exactRect,
                 hasCaret = true,
@@ -212,33 +284,24 @@ class WpmAccessibilityService : AccessibilityService() {
             return
         }
 
+        // Anti-jitter lock-in: if Layer 1 succeeded recently in this app, keep smooth Layer 1 coord
+        // instead of bouncing to a Layer 2 estimate on a transient layout miss!
+        if ((nowSec - lastLayer1TimeSec) < 1.2 && latestAnchor.hasCaret && latestAnchor.isExactCaret) {
+            return
+        }
+
         // Layer 2: Smart line-wrap caret estimation inside input box (for WebViews / custom views)
         if (hasBox) {
-            val textForLayout = node.text ?: eventText
-            val estRect = estimateCaretInsideBox(box, textForLayout, caretIndex)
-            if (estRect != null) {
-                latestAnchor = CaretAnchor(
-                    rect = estRect,
-                    hasCaret = true,
-                    isExactCaret = true,
-                    containerBounds = box
-                )
-            } else {
-                // Layer 3: Focused input box fallback
-                latestAnchor = CaretAnchor(
-                    rect = RectF(box),
-                    hasCaret = true,
-                    isExactCaret = false,
-                    containerBounds = box
-                )
-            }
+            val estRect = estimateCaretInsideBox(box, pendingLineIndexHint, pendingColInLineHint)
+            latestAnchor = CaretAnchor(
+                rect = estRect,
+                hasCaret = true,
+                isExactCaret = true,
+                containerBounds = box
+            )
         }
     }
 
-    /**
-     * Queries exact screen coordinates of the character immediately before the typing caret
-     * using Android's native EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY (API 26+).
-     */
     private fun queryExactCaretRect(node: AccessibilityNodeInfo, caretIndex: Int): RectF? {
         val targetIdx = if (caretIndex > 0) caretIndex - 1 else 0
         val useRightEdge = caretIndex > 0
@@ -279,11 +342,7 @@ class WpmAccessibilityService : AccessibilityService() {
         return RectF(caretX, charRect.top, caretX + 2f, charRect.bottom)
     }
 
-    /**
-     * Estimates moving caret position inside custom views/WebViews that omit character-location extra data.
-     * Inspects only character counts & newline count up to caretIndex (never stores or logs text).
-     */
-    private fun estimateCaretInsideBox(box: Rect, text: CharSequence?, caretIndex: Int): RectF? {
+    private fun estimateCaretInsideBox(box: Rect, explicitLines: Int, colInLine: Int): RectF {
         val d = resources.displayMetrics.density
         val padX = 14f * d
         val padY = 10f * d
@@ -291,22 +350,8 @@ class WpmAccessibilityService : AccessibilityService() {
         val charAdvance = 8.4f * d
         val charsPerVisualLine = max(8, (usableW / charAdvance).toInt())
 
-        var explicitLines = 0
-        var colInLine = caretIndex
-        if (text != null && text.isNotEmpty()) {
-            val end = caretIndex.coerceIn(0, text.length)
-            var lastNl = -1
-            for (i in 0 until end) {
-                if (text[i] == '\n') {
-                    explicitLines++
-                    lastNl = i
-                }
-            }
-            colInLine = end - lastNl - 1
-        }
-
-        val wrappedLines = colInLine / charsPerVisualLine
-        val visualCol = colInLine % charsPerVisualLine
+        val wrappedLines = max(0, colInLine) / charsPerVisualLine
+        val visualCol = max(0, colInLine) % charsPerVisualLine
         val estX = (box.left + padX + visualCol * charAdvance)
             .coerceIn(box.left + padX, max(box.left + padX, box.right - padX))
 
