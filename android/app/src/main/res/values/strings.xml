@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WPMPill</string>
+    <string name="accessibility_service_description">Measures live typing speed (WPM) using keystroke timing only and anchors the floating pill beside your active text field. Never logs, stores, or transmits text, and hides automatically in password fields.</string>
+</resources>
