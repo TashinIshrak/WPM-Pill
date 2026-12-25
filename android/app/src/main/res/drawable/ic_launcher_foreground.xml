@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Signature floating Amber pill with warm brass rim + clean vertical caret -->
+    <path
+        android:fillColor="#221B12"
+        android:strokeColor="#E2A44D"
+        android:strokeWidth="2.4"
+        android:pathData="M36,38 h36 a16,16 0 0 1 16,16 v0 a16,16 0 0 1 -16,16 h-36 a16,16 0 0 1 -16,-16 v0 a16,16 0 0 1 16,-16 z" />
+    <!-- Crisp geometric "84" speed digits inside pill -->
+    <path
+        android:strokeColor="#F4C472"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,49 a4,3.8 0 1 1 8,0 a4,3.8 0 1 1 -8,0 M42.5,57.5 a4.5,4.2 0 1 1 9,0 a4.5,4.2 0 1 1 -9,0" />
+    <path
+        android:strokeColor="#F4C472"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M65,61.5 L65,45.5 L57,56.5 L67.5,56.5" />
+</vector>

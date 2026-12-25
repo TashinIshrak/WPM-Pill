@@ -2,11 +2,18 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.5.0] — 2026-12-25
+### Added
+- Native **Android** app (`WPMPill-Android.apk`, pure Kotlin + Canvas + `Choreographer` VSync 60/90/120 Hz, zero framework bloat) with system-wide floating click-through pill (`SYSTEM_ALERT_WINDOW`) and listen-only `AccessibilityService` typing-rhythm tracking across every app and keyboard (Gboard, Samsung Keyboard, SwiftKey, etc.).
+- Mobile smart placement modes: **Beside input** (auto-clamped above soft keyboard), **Above keyboard**, and **Free drag** with interactive screen positioning, plus an Android **Quick Settings Tile** for one-tap Pause/Resume.
+- Responsive Graphite + Warm Brass mobile Settings UI with sticky Live Typing Stage (`Paper` / `Code` / `Glass`), custom HSV/Hex color picker, bundled **DM Sans**, searchable `/system/fonts` picker, separated Solid & Glass presets, and Android 12+ live `blurBehindRadius` glassmorphism.
+- Unslopped **Download for Android** SVG button and automated signed APK builds integrated into the unified GitHub Release workflow.
+
 ## [v1.4.1] — 2026-12-25
 ### Added
 - Native **macOS** Universal (`arm64` + `x86_64`) Swift / AppKit application (`WPMPill.app` & `WPMPill-macOS.dmg`) with 100% visual, preset, animation, and default-setting parity with Windows.
 - Direct one-click **Download for Windows** and **Download for macOS** SVG buttons embedded in the repository README.
-- Automated unified GitHub Release pipeline building both Windows (`WPMPill.exe`, `.zip`) and macOS (`WPMPill-macOS.dmg`, `.zip`) installers on `main` pushes with automatic version bumping.
+- Automated unified GitHub Release pipeline building Windows and macOS installers on `main` pushes with automatic version bumping.
 
 ### Performance
 - Applied Windows-grade DSA & memory optimizations to macOS: O(1) WindowServer dirty-diff elision, fast `setFrameOrigin` gliding path, cached glass mask & screen frames, event-driven app-switch observer, lazy/releasable GPU `CIContext`, cached Live Stage backdrop, and `0%` idle CPU.

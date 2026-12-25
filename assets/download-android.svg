@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="56" viewBox="0 0 248 56" fill="none" role="img" aria-label="Download WPMPill for Android">
+  <!-- Flat graphite button surface with quiet neutral hairline -->
+  <rect x="0.5" y="0.5" width="247" height="55" rx="10" fill="#19191B" stroke="#EDEDED" stroke-opacity="0.10"/>
+
+  <!-- Classic Android silhouette head mark in primary text role (centered at x=24, y=28) -->
+  <g fill="#EDEDED">
+    <path d="M16 32.5 C16 27.6 19.6 24.2 24 24.2 C28.4 24.2 32 27.6 32 32.5 Z"/>
+    <line x1="19.8" y1="25.2" x2="17.8" y2="21.8" stroke="#EDEDED" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="28.2" y1="25.2" x2="30.2" y2="21.8" stroke="#EDEDED" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="21" cy="29" r="1.05" fill="#19191B"/>
+    <circle cx="27" cy="29" r="1.05" fill="#19191B"/>
+  </g>
+
+  <!-- Sentence-case label + quiet tabular meta (optically centered at x=44) -->
+  <text x="44" y="25.5" fill="#EDEDED" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500">Download for Android</text>
+  <text x="44" y="41.5" fill="#85858B" font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="11" font-weight="400">Android APK · 190 KB</text>
+
+  <!-- Quiet 16x16 1.5px stroke download icon in muted role -->
+  <g stroke="#85858B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="224" y1="21" x2="224" y2="30.5"/>
+    <polyline points="220.5,27.5 224,31 227.5,27.5"/>
+    <line x1="219" y1="35" x2="229" y2="35"/>
+  </g>
+</svg>

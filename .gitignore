@@ -7,4 +7,9 @@ bin/
 obj/
 dist/
 macos/build/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/fonts/
 .DS_Store

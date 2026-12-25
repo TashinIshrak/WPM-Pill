@@ -1,0 +1,3 @@
+-keep class com.tashinsmotion.wpmpill.WpmAccessibilityService { *; }
+-keep class com.tashinsmotion.wpmpill.WpmQuickTileService { *; }
+-keep class com.tashinsmotion.wpmpill.MainActivity { *; }
