@@ -11,11 +11,11 @@ permissions:
 
 concurrency:
   group: deploy-main
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-windows:
-    name: Auto-bump & Build Windows
+    name: Auto-bump, Build Windows & Create Release
     runs-on: windows-latest
     # Strictly enforce main branch even if triggered via workflow_dispatch
     if: github.ref == 'refs/heads/main'
@@ -100,7 +100,7 @@ jobs:
           $sha = (git rev-parse HEAD).Trim()
           "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Upload Windows release artifacts
+      - name: Upload Windows workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-release
@@ -110,10 +110,27 @@ jobs:
             dist/WPMPill-${{ steps.version.outputs.tag }}.sha256.txt
           if-no-files-found: error
 
+      - name: Create GitHub Release with Windows assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $zip = "dist/WPMPill-$tag.zip"
+          $sha = "dist/WPMPill-$tag.sha256.txt"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "WPMPill.exe" $zip $sha --clobber
+          } else {
+            gh release create $tag "WPMPill.exe" $zip $sha `
+              --title "WPMPill $tag" `
+              --generate-notes
+          }
+
   build-macos:
-    name: Build Universal macOS (.app / .dmg / .zip)
+    name: Build Universal macOS & Attach to Release
     needs: build-windows
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     if: github.ref == 'refs/heads/main'
 
     steps:
@@ -123,12 +140,12 @@ jobs:
           ref: ${{ needs.build-windows.outputs.bumped_sha }}
           fetch-depth: 0
 
-      - name: Run main-only macOS deploy script
+      - name: Run main-only macOS deploy script (Universal arm64 + x86_64)
         run: |
           chmod +x macos/build.sh macos/deploy.sh
           bash macos/deploy.sh "${{ needs.build-windows.outputs.tag }}"
 
-      - name: Upload macOS release artifacts
+      - name: Upload macOS workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-release
@@ -139,42 +156,14 @@ jobs:
             dist/WPMPill-macOS-${{ needs.build-windows.outputs.tag }}.sha256.txt
           if-no-files-found: error
 
-  publish-release:
-    name: Publish Unified GitHub Release (Windows + macOS)
-    needs: [build-windows, build-macos]
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-
-    steps:
-      - name: Download Windows artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-release
-          path: release-assets
-
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-release
-          path: release-assets
-
-      - name: Flatten release assets
-        run: |
-          mkdir -p release-flat
-          find release-assets -type f -exec cp -t release-flat/ {} +
-          ls -la release-flat
-
-      - name: Publish GitHub Release
+      - name: Attach Universal macOS installers to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build-windows.outputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Updating existing release $TAG..."
-            gh release upload "$TAG" release-flat/* --clobber
-          else
-            echo "Creating new release $TAG..."
-            gh release create "$TAG" release-flat/* \
-              --title "WPMPill $TAG" \
-              --generate-notes
-          fi
+          gh release upload "$TAG" \
+            "dist/WPMPill-macOS.dmg" \
+            "dist/WPMPill-macOS-$TAG.dmg" \
+            "dist/WPMPill-macOS-$TAG.zip" \
+            "dist/WPMPill-macOS-$TAG.sha256.txt" \
+            --clobber

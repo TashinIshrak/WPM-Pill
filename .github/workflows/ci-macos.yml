@@ -17,7 +17,7 @@ on:
 jobs:
   verify-macos-build:
     name: Compile Universal WPMPill.app
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout branch
