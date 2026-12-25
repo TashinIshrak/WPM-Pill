@@ -96,7 +96,7 @@ Open Settings at any time to preview every change live on an interactive typing 
 
 ### 5. Cursor Placement & App Behavior
 - **Windows & macOS**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.
-- **Android**: 3 smart mobile placement modes (**Beside input** clamped cleanly above the soft keyboard, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz VSync follow smoothness, and a **Quick Settings Tile** for one-tap Pause/Resume.
+- **Android**: 3 smart mobile placement modes (**Follow caret** tracking your live typing cursor letter-by-letter via Android's `EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY` with smart edge-lift, **Above keyboard**, and **Free drag** with interactive screen positioning), X/Y offsets, 120 Hz VSync follow smoothness, and a **Quick Settings Tile** for one-tap Pause/Resume.
 
 ---
 
@@ -116,10 +116,12 @@ Open Settings at any time to preview every change live on an interactive typing 
 
 ### Android (Works with Gboard, Samsung Keyboard, SwiftKey & Any Keyboard)
 1. Download **[`WPMPill-Android.apk`](https://github.com/TashinIshrak/WPM-Pill/releases/latest/download/WPMPill-Android.apk)** on your phone and tap to install (enable *Install unknown apps* if prompted).
-2. Open **WPMPill** and tap the two guided setup rows:
+2. Open **WPMPill** and tap the guided setup rows:
    - **Display over other apps** — lets the click-through WPM pill float cleanly over WhatsApp, Instagram, Notes, Chrome, and every app.
-   - **Accessibility typing rhythm** — enables timestamp-only WPM detection and focused input anchoring (auto-hides in password fields).
-3. Close the app — the floating pill activates automatically whenever you type and sleeps at `0%` idle CPU when hidden. Optionally add the **WPMPill** Quick Settings Tile to pause/resume anytime.
+   - **Accessibility typing rhythm** — enables timestamp-only WPM detection and live character-level caret tracking (auto-hides in password fields).
+3. Close the app — the floating pill glides beside your typing cursor whenever you type and sleeps at `0%` idle CPU when hidden. Optionally add the **WPMPill** Quick Settings Tile to pause/resume anytime.
+
+> **Android 13 / 14 / 15 "Restricted setting" tip:** For APKs installed outside Google Play, Android blocks Accessibility once until unlocked. Tap **Allow restricted settings (App info)** inside WPMPill's setup card (or long-press the WPMPill icon → **App info**), tap the **⋮ menu** in the top-right (or the bottom toggle on One UI 7 / Android 15) → **Allow restricted settings**, then turn Accessibility **ON**.
 
 ---
 

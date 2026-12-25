@@ -150,7 +150,7 @@ class PillOverlay(private val context: Context) {
         visibleTarget: Boolean,
         wpm: Int,
         isActivelyTyping: Boolean,
-        inputBounds: Rect?,
+        caretAnchor: CaretAnchor,
         settings: AppSettings,
         dtSeconds: Double
     ) {
@@ -181,7 +181,7 @@ class PillOverlay(private val context: Context) {
             renderedVisualVersion = settings.visualVersion
         }
 
-        val (targetX, targetY) = computeTargetTopLeft(inputBounds, settings)
+        val (targetX, targetY) = computeTargetTopLeft(caretAnchor, settings)
         if (!hasPos || settings.followSmoothness <= 1) {
             springX.pos = targetX.toDouble()
             springY.pos = targetY.toDouble()
@@ -263,16 +263,16 @@ class PillOverlay(private val context: Context) {
         return true
     }
 
-    private fun computeTargetTopLeft(inputBounds: Rect?, settings: AppSettings): Pair<Int, Int> {
+    private fun computeTargetTopLeft(caretAnchor: CaretAnchor, settings: AppSettings): Pair<Int, Int> {
         val (sw, sh) = screenSize()
         val pw = currentMetrics.widthPx
         val ph = currentMetrics.heightPx
         val ox = (settings.offsetXDp * density).roundToInt()
         val oy = (settings.offsetYDp * density).roundToInt()
         val margin = (8f * density).roundToInt()
-        val topSafe = (36f * density).roundToInt()
-        // Safe keyboard ceiling (~56% of screen height when soft IME is visible)
+        val topSafe = (32f * density).roundToInt()
         val kbCeiling = (sh * 0.56f).roundToInt()
+        val container = caretAnchor.containerBounds
 
         var x: Int
         var y: Int
@@ -282,11 +282,15 @@ class PillOverlay(private val context: Context) {
                 x = (settings.freeXFraction * (sw - pw)).roundToInt() + ox
                 y = (settings.freeYFraction * (sh - ph)).roundToInt() + oy
             }
+
             PlacementMode.ABOVE_KEYBOARD -> {
-                val baseY = if (inputBounds != null && !inputBounds.isEmpty && inputBounds.top in topSafe..kbCeiling) {
-                    inputBounds.top - ph - (10f * density).roundToInt()
-                } else {
-                    kbCeiling - ph - (12f * density).roundToInt()
+                val baseY = when {
+                    container != null && !container.isEmpty && container.top in topSafe..(sh * 0.80f).roundToInt() ->
+                        container.top - ph - (10f * density).roundToInt()
+                    caretAnchor.hasCaret && caretAnchor.rect.top > topSafe ->
+                        caretAnchor.rect.top.roundToInt() - ph - (12f * density).roundToInt()
+                    else ->
+                        kbCeiling - ph - (12f * density).roundToInt()
                 }
                 y = baseY + oy
                 x = when (settings.anchor) {
@@ -295,43 +299,57 @@ class PillOverlay(private val context: Context) {
                     PillAnchor.RIGHT, PillAnchor.ABOVE_RIGHT -> sw - pw - margin - ox
                 }
             }
+
             PlacementMode.BESIDE_INPUT -> {
-                if (inputBounds != null && !inputBounds.isEmpty) {
-                    val isFullWidthBox = inputBounds.width() > sw * 0.72f
-                    val boxRight = min(inputBounds.right, sw - margin)
-                    val boxTop = inputBounds.top
-                    val boxCenterY = (inputBounds.top + inputBounds.bottom) / 2
+                if (caretAnchor.hasCaret && caretAnchor.isExactCaret) {
+                    // Live character-by-character caret tracking!
+                    val c = caretAnchor.rect
+                    val cx = c.centerX().roundToInt()
+                    val cy = c.centerY().roundToInt()
+                    val liftGap = (6f * density).roundToInt()
 
                     when (settings.anchor) {
                         PillAnchor.ABOVE_RIGHT -> {
-                            x = boxRight - pw - (4f * density).roundToInt() + ox
-                            y = boxTop - ph - (8f * density).roundToInt() + oy
+                            x = c.right.roundToInt() + ox
+                            y = c.top.roundToInt() - ph - liftGap + oy
                         }
                         PillAnchor.ABOVE -> {
-                            x = (inputBounds.left + inputBounds.right - pw) / 2 + ox
-                            y = boxTop - ph - (8f * density).roundToInt() + oy
+                            x = cx - pw / 2 + ox
+                            y = c.top.roundToInt() - ph - liftGap + oy
                         }
                         PillAnchor.LEFT -> {
-                            x = if (isFullWidthBox) inputBounds.left + (8f * density).roundToInt() + ox
-                            else inputBounds.left - pw - ox
-                            y = if (isFullWidthBox) boxTop - ph - (8f * density).roundToInt() + oy
-                            else boxCenterY - ph / 2 + oy
+                            x = c.left.roundToInt() - pw - ox
+                            y = cy - ph / 2 + oy
+                            // If caret is near left edge, smoothly lift above caret
+                            if (x < margin) {
+                                x = max(margin, c.left.roundToInt())
+                                y = c.top.roundToInt() - ph - liftGap + oy
+                            }
                         }
                         PillAnchor.CENTER -> {
                             x = (sw - pw) / 2 + ox
-                            y = boxTop - ph - (8f * density).roundToInt() + oy
+                            y = c.top.roundToInt() - ph - liftGap + oy
                         }
                         PillAnchor.RIGHT -> {
-                            // On narrow phone screens, full-width chat/browser bars leave no room to the right -> sit cleanly top-right of input!
-                            if (isFullWidthBox || boxRight + pw + ox > sw - margin) {
-                                x = boxRight - pw - (6f * density).roundToInt()
-                                y = boxTop - ph - (8f * density).roundToInt() + oy
-                            } else {
-                                x = boxRight + ox
-                                y = boxCenterY - ph / 2 + oy
+                            x = c.right.roundToInt() + ox
+                            y = cy - ph / 2 + oy
+                            // Near right edge of phone screen: lift cleanly above the caret instead of clipping or jumping far left
+                            if (x + pw > sw - margin) {
+                                x = min(c.right.roundToInt() - pw / 2, sw - pw - margin)
+                                y = c.top.roundToInt() - ph - liftGap + oy
                             }
                         }
                     }
+                } else if (container != null && !container.isEmpty) {
+                    // Fallback when focused app provides only box bounds
+                    val boxRight = min(container.right, sw - margin)
+                    val boxTop = container.top
+                    x = when (settings.anchor) {
+                        PillAnchor.LEFT -> container.left + (8f * density).roundToInt() + ox
+                        PillAnchor.ABOVE, PillAnchor.CENTER -> (container.left + container.right - pw) / 2 + ox
+                        else -> boxRight - pw - (6f * density).roundToInt()
+                    }
+                    y = boxTop - ph - (8f * density).roundToInt() + oy
                 } else {
                     x = sw - pw - margin - max(0, ox)
                     y = kbCeiling - ph - (12f * density).roundToInt() + oy
