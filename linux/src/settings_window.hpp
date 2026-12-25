@@ -53,6 +53,8 @@ private:
     GtkWidget* buildStatsPage();
     GtkWidget* buildPositionAppPage();
     void refreshStatsUi(bool force);
+    void drawStatsChart(cairo_t* cr, int width, int height);
+    void updateStatsChartHover(double mx, double my);
 
     GtkWidget* makeCard(const char* title, GtkWidget*& outBody);
     GtkWidget* makeSliderRow(
@@ -106,13 +108,21 @@ private:
     GtkWidget* autoUpdateSwitch_ = nullptr;
 
     // Daily stats UI
+    GtkWidget* wordsCardTitleLbl_ = nullptr;
+    GtkWidget* charsCardTitleLbl_ = nullptr;
     GtkWidget* todayWordsValLbl_ = nullptr;
     GtkWidget* todayWordsSubLbl_ = nullptr;
     GtkWidget* todayCharsValLbl_ = nullptr;
     GtkWidget* todayCharsSubLbl_ = nullptr;
-    GtkWidget* histRows_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    GtkWidget* histDateLbls_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    GtkWidget* histCountLbls_[7]{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    GtkWidget* recordsBox_ = nullptr;
+    GtkWidget* statsChartArea_ = nullptr;
+    GtkWidget* chartReadoutLbl_ = nullptr;
+    GtkWidget* statsRangeBtns_[3]{nullptr, nullptr, nullptr};
+    GtkWidget* statsMetricBtns_[2]{nullptr, nullptr};
+    StatsRange statsRange_ = StatsRange::Monthly;
+    bool statsChartShowChars_ = false;
+    std::vector<StatsBarPoint> chartPoints_;
+    int chartHoverIdx_ = -1;
     int64_t lastRenderedStatsChars_ = -1;
     int64_t lastRenderedStatsWords_ = -1;
 
