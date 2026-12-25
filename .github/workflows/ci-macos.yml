@@ -1,0 +1,41 @@
+name: macOS Build Verification
+
+on:
+  push:
+    branches:
+      - tashin
+    paths:
+      - 'macos/**'
+      - 'assets/**'
+      - '.github/workflows/ci-macos.yml'
+  pull_request:
+    paths:
+      - 'macos/**'
+      - 'assets/**'
+  workflow_dispatch:
+
+jobs:
+  verify-macos-build:
+    name: Compile Universal WPMPill.app
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Build Universal WPMPill.app (arm64 + x86_64)
+        run: |
+          chmod +x macos/build.sh
+          bash macos/build.sh
+
+      - name: Package preview zip for testing
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent macos/build/WPMPill.app dist/WPMPill-macOS-preview.zip
+
+      - name: Upload macOS build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WPMPill-macOS-preview
+          path: dist/WPMPill-macOS-preview.zip
+          retention-days: 14
