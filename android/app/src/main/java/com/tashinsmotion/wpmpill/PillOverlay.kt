@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.provider.Settings
@@ -12,6 +11,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -19,32 +19,57 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Click-through, focus-safe floating Android TYPE_APPLICATION_OVERLAY showing only the live WPM pill.
- * Features:
- * - Smart mobile placement: Beside input box / Above keyboard / Free drag
- * - 120Hz critically damped 2D spring following + smooth fade + >100 WPM shake
- * - Native Android 12+ blurBehindRadius live frosted glassmorphism
- * - O(1) WindowManager IPC elision (zero updateViewLayout calls while stationary)
- * - Optional interactive drag calibration mode for Free Drag placement
+ * Ultra-smooth 120Hz GPU-accelerated floating WPM pill overlay for Android.
+ *
+ * WHY THIS IS SILKY SMOOTH (Zero SurfaceFlinger/Binder Lag):
+ * - During live typing, mounts ONE transparent, click-through full-screen FrameLayout container
+ *   and moves the hardware-layered PillOverlayView strictly via GPU `translationX` / `translationY`
+ *   and `alpha` — ZERO `windowManager.updateViewLayout()` Binder IPC calls per frame!
+ * - Compensates for screen cutouts / status bars via container.getLocationOnScreen() so
+ *   EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY screen coords align 1:1 with the live caret.
+ * - Detaches the overlay completely when faded out -> 0% idle CPU and zero overlay footprint.
+ * - Uses a compact touchable window ONLY during interactive "Drag pill on screen" calibration.
  */
 class PillOverlay(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = context.resources.displayMetrics.density
 
-    private val view = PillOverlayView(context)
-    private val layoutParams = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
+    // Mode 1: GPU-animated click-through overlay (full-screen transparent host + hardware-layered pill)
+    private val container = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
+    }
+    private val pillView = PillOverlayView(context).apply {
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+    private val containerParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        BASE_FLAGS,
+        LIVE_FLAGS,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        x = 0
-        y = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
     }
 
-    private var attached = false
+    // Mode 2: Compact touchable pill window ONLY for Free Drag calibration
+    private val dragView = PillOverlayView(context)
+    private val dragParams = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        DRAG_FLAGS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+    }
+
+    private var liveAttached = false
+    private var dragAttached = false
+    private val containerOrigin = IntArray(2)
     private var hasPos = false
     private val springX = PillRenderer.SpringAxis()
     private val springY = PillRenderer.SpringAxis()
@@ -54,16 +79,9 @@ class PillOverlay(private val context: Context) {
     private var renderedWpm = -1
     private var renderedVisualVersion = -1
     private var currentMetrics = PillMetrics(80, 48, 12, 0f, 0f)
+    private var lastPillW = -1
+    private var lastPillH = -1
 
-    // Dirty-diff WindowManager elision state
-    private var lastPushedX = Int.MIN_VALUE
-    private var lastPushedY = Int.MIN_VALUE
-    private var lastPushedW = -1
-    private var lastPushedH = -1
-    private var lastPushedAlpha = -1f
-    private var lastBlurRadius = -1
-
-    // Interactive free-drag calibration mode
     @Volatile var isDragCalibrationActive = false
         private set
     private var dragStartRawX = 0f
@@ -72,14 +90,15 @@ class PillOverlay(private val context: Context) {
     private var dragStartWinY = 0
 
     val isAnimatingOrVisible: Boolean
-        get() = attached || opacity > 0.005 || isDragCalibrationActive
+        get() = liveAttached || opacity > 0.005 || isDragCalibrationActive
 
     companion object {
-        private const val BASE_FLAGS =
+        private const val LIVE_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
         private const val DRAG_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -88,6 +107,10 @@ class PillOverlay(private val context: Context) {
     }
 
     init {
+        container.addView(pillView, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.START))
+        container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            container.getLocationOnScreen(containerOrigin)
+        }
         setupDragTouchListener()
     }
 
@@ -95,32 +118,21 @@ class PillOverlay(private val context: Context) {
 
     fun hideImmediately() {
         isDragCalibrationActive = false
-        detachIfNeeded()
+        detachLive()
+        detachDrag()
         hasPos = false
         springX.vel = 0.0
         springY.vel = 0.0
         opacity = 0.0
         shakeEnvelope = 0.0
-        lastPushedX = Int.MIN_VALUE
-        lastPushedY = Int.MIN_VALUE
-        lastPushedW = -1
-        lastPushedH = -1
-        lastPushedAlpha = -1f
     }
 
-    /**
-     * Temporarily shows a live draggable pill so the user can place it anywhere on screen
-     * for Free Drag mode, saving its normalized screen fraction on release.
-     */
     fun setDragCalibration(enable: Boolean, settings: AppSettings) {
         if (!canDrawOverlay()) return
         isDragCalibrationActive = enable
+        detachLive()
         if (!enable) {
-            layoutParams.flags = BASE_FLAGS
-            if (attached) {
-                try { windowManager.updateViewLayout(view, layoutParams) } catch (_: Throwable) {}
-            }
-            hideImmediately()
+            detachDrag()
             return
         }
 
@@ -134,16 +146,13 @@ class PillOverlay(private val context: Context) {
         val py = (settings.freeYFraction * (sh - currentMetrics.heightPx)).roundToInt()
             .coerceIn(0, max(0, sh - currentMetrics.heightPx))
 
-        view.bind(84, currentMetrics, settings)
-        layoutParams.flags = DRAG_FLAGS
-        layoutParams.width = totalW
-        layoutParams.height = totalH
-        layoutParams.x = px - currentMetrics.shadowPadPx
-        layoutParams.y = py - currentMetrics.shadowPadPx
-        applyBlurParam(settings)
-        view.alpha = (settings.opacityPercent / 100f).coerceIn(0.25f, 1f)
-
-        attachOrUpdate()
+        dragView.bind(84, currentMetrics, settings)
+        dragView.alpha = (settings.opacityPercent / 100f).coerceIn(0.25f, 1f)
+        dragParams.width = totalW
+        dragParams.height = totalH
+        dragParams.x = px - currentMetrics.shadowPadPx
+        dragParams.y = py - currentMetrics.shadowPadPx
+        attachOrUpdateDrag()
     }
 
     fun updateState(
@@ -156,7 +165,7 @@ class PillOverlay(private val context: Context) {
     ) {
         if (isDragCalibrationActive) return
         if (!canDrawOverlay()) {
-            if (attached) hideImmediately()
+            if (liveAttached) hideImmediately()
             return
         }
 
@@ -164,23 +173,40 @@ class PillOverlay(private val context: Context) {
         val targetOpacity = if (visibleTarget && wpm > 0) maxOpacity else 0.0
 
         val fadeOutDur = max(0.08, settings.fadeOutSeconds)
-        val fadeRate = if (targetOpacity > opacity) 16.0 else (3.4 / fadeOutDur)
+        val fadeRate = if (targetOpacity > opacity) 18.0 else (3.6 / fadeOutDur)
         opacity += (targetOpacity - opacity) * (1.0 - exp(-dtSeconds * fadeRate))
         if (abs(opacity - targetOpacity) < 0.006) opacity = targetOpacity
 
         if (opacity <= 0.005) {
-            if (attached) hideImmediately()
+            if (liveAttached) hideImmediately()
             return
         }
 
+        // Attach transparent full-screen GPU host ONCE when becoming visible
+        if (!liveAttached) {
+            attachLive()
+        }
+
+        // Update pill bitmap/size ONLY when WPM digits or style actually changed
         val displayNum = if (wpm > 0) wpm else max(1, renderedWpm)
         if (renderedWpm != displayNum || renderedVisualVersion != settings.visualVersion) {
             currentMetrics = PillRenderer.measureMetrics(context, displayNum, density, settings)
-            view.bind(displayNum, currentMetrics, settings)
+            val totalW = currentMetrics.widthPx + currentMetrics.shadowPadPx * 2
+            val totalH = currentMetrics.heightPx + currentMetrics.shadowPadPx * 2
+            if (totalW != lastPillW || totalH != lastPillH) {
+                val lp = pillView.layoutParams as FrameLayout.LayoutParams
+                lp.width = totalW
+                lp.height = totalH
+                pillView.layoutParams = lp
+                lastPillW = totalW
+                lastPillH = totalH
+            }
+            pillView.bind(displayNum, currentMetrics, settings)
             renderedWpm = displayNum
             renderedVisualVersion = settings.visualVersion
         }
 
+        // Critically damped 2D spring in exact screen pixels (snappy & silky on mobile screens)
         val (targetX, targetY) = computeTargetTopLeft(caretAnchor, settings)
         if (!hasPos || settings.followSmoothness <= 1) {
             springX.pos = targetX.toDouble()
@@ -191,14 +217,15 @@ class PillOverlay(private val context: Context) {
         } else {
             val dx = targetX - springX.pos
             val dy = targetY - springY.pos
-            val jumpLimit = 260.0 * density
+            val jumpLimit = 280.0 * density
             if (dx * dx + dy * dy > jumpLimit * jumpLimit) {
                 springX.pos = targetX.toDouble()
                 springY.pos = targetY.toDouble()
                 springX.vel = 0.0
                 springY.vel = 0.0
             } else {
-                val omega = 44.0 - (settings.followSmoothness / 100.0) * 32.0
+                // Tuned mobile omega (48 snappy .. 20 silky) -> glued tightly to caret with zero sluggish drift
+                val omega = 48.0 - (settings.followSmoothness / 100.0) * 28.0
                 springX.step(targetX.toDouble(), omega, dtSeconds)
                 springY.step(targetY.toDouble(), omega, dtSeconds)
             }
@@ -223,44 +250,13 @@ class PillOverlay(private val context: Context) {
             shakeDy = sdy
         }
 
+        // Pure GPU RenderNode transforms: ZERO WindowManager Binder IPC, ZERO relayout, TRUE 120 FPS!
         val pad = currentMetrics.shadowPadPx
-        val winX = (springX.pos + shakeDx).roundToInt() - pad
-        val winY = (springY.pos + shakeDy).roundToInt() - pad
-        val winW = currentMetrics.widthPx + pad * 2
-        val winH = currentMetrics.heightPx + pad * 2
-        val alphaF = opacity.toFloat().coerceIn(0f, 1f)
-
-        if (abs(alphaF - lastPushedAlpha) > 0.004f) {
-            view.alpha = alphaF
-            lastPushedAlpha = alphaF
-        }
-
-        val blurChanged = applyBlurParam(settings)
-        val geomChanged = (winX != lastPushedX || winY != lastPushedY || winW != lastPushedW || winH != lastPushedH)
-        if (!attached || geomChanged || blurChanged) {
-            layoutParams.flags = BASE_FLAGS
-            if (settings.glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                layoutParams.flags = layoutParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            }
-            layoutParams.x = winX
-            layoutParams.y = winY
-            layoutParams.width = winW
-            layoutParams.height = winH
-            attachOrUpdate()
-            lastPushedX = winX
-            lastPushedY = winY
-            lastPushedW = winW
-            lastPushedH = winH
-        }
-    }
-
-    private fun applyBlurParam(settings: AppSettings): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        val desired = if (settings.glassEnabled) (settings.glassBlurRadius * density).roundToInt().coerceIn(4, 64) else 0
-        if (desired == lastBlurRadius) return false
-        lastBlurRadius = desired
-        layoutParams.blurBehindRadius = desired
-        return true
+        val tx = (springX.pos + shakeDx - pad - containerOrigin[0]).toFloat()
+        val ty = (springY.pos + shakeDy - pad - containerOrigin[1]).toFloat()
+        pillView.translationX = tx
+        pillView.translationY = ty
+        pillView.alpha = opacity.toFloat().coerceIn(0f, 1f)
     }
 
     private fun computeTargetTopLeft(caretAnchor: CaretAnchor, settings: AppSettings): Pair<Int, Int> {
@@ -272,7 +268,7 @@ class PillOverlay(private val context: Context) {
         val margin = (8f * density).roundToInt()
         val topSafe = (32f * density).roundToInt()
         val kbCeiling = (sh * 0.56f).roundToInt()
-        val container = caretAnchor.containerBounds
+        val containerBox = caretAnchor.containerBounds
 
         var x: Int
         var y: Int
@@ -285,8 +281,8 @@ class PillOverlay(private val context: Context) {
 
             PlacementMode.ABOVE_KEYBOARD -> {
                 val baseY = when {
-                    container != null && !container.isEmpty && container.top in topSafe..(sh * 0.80f).roundToInt() ->
-                        container.top - ph - (10f * density).roundToInt()
+                    containerBox != null && !containerBox.isEmpty && containerBox.top in topSafe..(sh * 0.80f).roundToInt() ->
+                        containerBox.top - ph - (10f * density).roundToInt()
                     caretAnchor.hasCaret && caretAnchor.rect.top > topSafe ->
                         caretAnchor.rect.top.roundToInt() - ph - (12f * density).roundToInt()
                     else ->
@@ -302,7 +298,6 @@ class PillOverlay(private val context: Context) {
 
             PlacementMode.BESIDE_INPUT -> {
                 if (caretAnchor.hasCaret && caretAnchor.isExactCaret) {
-                    // Live character-by-character caret tracking!
                     val c = caretAnchor.rect
                     val cx = c.centerX().roundToInt()
                     val cy = c.centerY().roundToInt()
@@ -320,7 +315,6 @@ class PillOverlay(private val context: Context) {
                         PillAnchor.LEFT -> {
                             x = c.left.roundToInt() - pw - ox
                             y = cy - ph / 2 + oy
-                            // If caret is near left edge, smoothly lift above caret
                             if (x < margin) {
                                 x = max(margin, c.left.roundToInt())
                                 y = c.top.roundToInt() - ph - liftGap + oy
@@ -333,20 +327,18 @@ class PillOverlay(private val context: Context) {
                         PillAnchor.RIGHT -> {
                             x = c.right.roundToInt() + ox
                             y = cy - ph / 2 + oy
-                            // Near right edge of phone screen: lift cleanly above the caret instead of clipping or jumping far left
                             if (x + pw > sw - margin) {
                                 x = min(c.right.roundToInt() - pw / 2, sw - pw - margin)
                                 y = c.top.roundToInt() - ph - liftGap + oy
                             }
                         }
                     }
-                } else if (container != null && !container.isEmpty) {
-                    // Fallback when focused app provides only box bounds
-                    val boxRight = min(container.right, sw - margin)
-                    val boxTop = container.top
+                } else if (containerBox != null && !containerBox.isEmpty) {
+                    val boxRight = min(containerBox.right, sw - margin)
+                    val boxTop = containerBox.top
                     x = when (settings.anchor) {
-                        PillAnchor.LEFT -> container.left + (8f * density).roundToInt() + ox
-                        PillAnchor.ABOVE, PillAnchor.CENTER -> (container.left + container.right - pw) / 2 + ox
+                        PillAnchor.LEFT -> containerBox.left + (8f * density).roundToInt() + ox
+                        PillAnchor.ABOVE, PillAnchor.CENTER -> (containerBox.left + containerBox.right - pw) / 2 + ox
                         else -> boxRight - pw - (6f * density).roundToInt()
                     }
                     y = boxTop - ph - (8f * density).roundToInt() + oy
@@ -372,39 +364,60 @@ class PillOverlay(private val context: Context) {
         }
     }
 
-    private fun attachOrUpdate() {
+    private fun attachLive() {
+        if (liveAttached) return
         try {
-            if (!attached) {
-                windowManager.addView(view, layoutParams)
-                attached = true
-            } else {
-                windowManager.updateViewLayout(view, layoutParams)
-            }
+            windowManager.addView(container, containerParams)
+            liveAttached = true
+            container.getLocationOnScreen(containerOrigin)
         } catch (_: Throwable) {
-            attached = false
+            liveAttached = false
         }
     }
 
-    private fun detachIfNeeded() {
-        if (!attached) return
+    private fun detachLive() {
+        if (!liveAttached) return
         try {
-            windowManager.removeViewImmediate(view)
+            windowManager.removeViewImmediate(container)
         } catch (_: Throwable) {
-            try { windowManager.removeView(view) } catch (_: Throwable) {}
+            try { windowManager.removeView(container) } catch (_: Throwable) {}
         }
-        attached = false
+        liveAttached = false
+    }
+
+    private fun attachOrUpdateDrag() {
+        try {
+            if (!dragAttached) {
+                windowManager.addView(dragView, dragParams)
+                dragAttached = true
+            } else {
+                windowManager.updateViewLayout(dragView, dragParams)
+            }
+        } catch (_: Throwable) {
+            dragAttached = false
+        }
+    }
+
+    private fun detachDrag() {
+        if (!dragAttached) return
+        try {
+            windowManager.removeViewImmediate(dragView)
+        } catch (_: Throwable) {
+            try { windowManager.removeView(dragView) } catch (_: Throwable) {}
+        }
+        dragAttached = false
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupDragTouchListener() {
-        view.setOnTouchListener { _, event ->
+        dragView.setOnTouchListener { _, event ->
             if (!isDragCalibrationActive) return@setOnTouchListener false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     dragStartRawX = event.rawX
                     dragStartRawY = event.rawY
-                    dragStartWinX = layoutParams.x
-                    dragStartWinY = layoutParams.y
+                    dragStartWinX = dragParams.x
+                    dragStartWinY = dragParams.y
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -414,17 +427,17 @@ class PillOverlay(private val context: Context) {
                         .coerceIn(-pad, sw - currentMetrics.widthPx - pad)
                     val ny = (dragStartWinY + (event.rawY - dragStartRawY)).roundToInt()
                         .coerceIn(-pad, sh - currentMetrics.heightPx - pad)
-                    layoutParams.x = nx
-                    layoutParams.y = ny
-                    try { windowManager.updateViewLayout(view, layoutParams) } catch (_: Throwable) {}
+                    dragParams.x = nx
+                    dragParams.y = ny
+                    try { windowManager.updateViewLayout(dragView, dragParams) } catch (_: Throwable) {}
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val (sw, sh) = screenSize()
                     val pad = currentMetrics.shadowPadPx
                     val settings = SettingsStore.get(context)
-                    settings.freeXFraction = ((layoutParams.x + pad).toFloat() / max(1, sw - currentMetrics.widthPx)).coerceIn(0.02f, 0.98f)
-                    settings.freeYFraction = ((layoutParams.y + pad).toFloat() / max(1, sh - currentMetrics.heightPx)).coerceIn(0.05f, 0.90f)
+                    settings.freeXFraction = ((dragParams.x + pad).toFloat() / max(1, sw - currentMetrics.widthPx)).coerceIn(0.02f, 0.98f)
+                    settings.freeYFraction = ((dragParams.y + pad).toFloat() / max(1, sh - currentMetrics.heightPx)).coerceIn(0.05f, 0.90f)
                     SettingsStore.saveAndNotify(context, settings)
                     true
                 }
@@ -460,7 +473,7 @@ class PillOverlay(private val context: Context) {
                 density = density,
                 settings = s,
                 frostedStageBackdrop = null,
-                liveWindowBlurBehind = s.glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                liveWindowBlurBehind = false
             )
         }
     }
