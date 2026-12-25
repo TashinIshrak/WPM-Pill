@@ -103,9 +103,10 @@ Open Settings at any time to preview every change live on an interactive typing 
 - Tune **Bubble stay duration** (`0.5–10.0 s`), **Fade-out** (`0.10–1.50 s`), **Hold final speed** while lingering, **Min / Max WPM** bounds, and **Hide in password fields**.
 - Optional **High-speed shake animation** when your live typing speed climbs above a configurable WPM threshold (e.g. `> 100 WPM`).
 
-### 5. Daily Word & Character Stats
-- Dedicated **Daily stats** tab across Windows, macOS, Linux, and Android showing live **Words today** (compared against yesterday), **Characters today** (with average chars per word), a **7-day Daily history** list, and one-click **Reset today**.
-- Privacy-first by design: stores *only* anonymous integer totals per date (`YYYY-MM-DD`) and flushes lazily on idle/exit with zero disk I/O during typing.
+### 5. Daily Word & Character Stats & Activity Graph
+- Top-level **Daily stats** panel (placed above **Configure**) across Windows, macOS, Linux, and Android showing dynamic **Words** & **Characters** summary cards, scrollable **Daily records** (retaining up to 365 days), and a native interactive **Activity graph** directly below the records.
+- Switch the graph between **Daily** (today's 24-hour breakdown), **Weekly** (last 7 days), and **Monthly** (last 30 days), toggle between **Words** and **Chars**, and hover or tap any bar to inspect exact counts.
+- Privacy-first by design: stores *only* anonymous integer totals per date/hour and flushes lazily on idle/exit with zero disk I/O during typing.
 
 ### 6. Cursor Placement, App Behavior & Automatic Updates
 - **Windows, macOS & Linux**: 6 cursor anchor positions (`Right`, `Above-right`, `Below-right`, `Left`, `Above`, `Below`), X/Y offsets, 120 Hz follow smoothness, mouse cursor fallback, launch at login, and start minimized to tray / menu bar.

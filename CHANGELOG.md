@@ -2,6 +2,14 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.9.0] — 2026-12-26
+### Added
+- **Interactive Daily / Weekly / Monthly Activity Graph & 365-Day Records (All 4 Platforms)**:
+  - Placed **Daily stats** cleanly at the top of the navigation menu with a dedicated gap and divider above **Configure** across Windows, macOS, Linux, and Android.
+  - Added scrollable **Daily records** (up to 365 days retained locally, backwards-compatible with `v1.8.0`, zero keylogging) paired with an interactive Graphite + Warm Brass **Activity graph** directly below the records.
+  - Switch the graph between **Daily** (today's 24-hour breakdown), **Weekly** (last 7 days), and **Monthly** (last 30 days, default), toggle between **Words** and **Chars**, and hover/tap any bar to inspect exact counts.
+- **Clearer Android 13–15 Restricted Settings Guide**: Updated the setup hint to remind users to tap WPMPill in Accessibility first so Android reveals the "Allow restricted settings" switch in App info.
+
 ## [v1.8.0] — 2026-12-26
 ### Added
 - **Daily Word & Character Count (All 4 Platforms)**: New **Daily stats** tab across Windows, macOS, Linux, and Android displaying live **Words today** (with comparison to yesterday), **Characters today** (with average characters per word), a 7-day **Daily history** ledger, and a **Reset today** button.

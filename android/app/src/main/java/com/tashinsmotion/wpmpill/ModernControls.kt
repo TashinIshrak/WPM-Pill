@@ -1044,3 +1044,158 @@ fun showFontPickerDialog(
     dialog.setContentView(root)
     dialog.show()
 }
+
+/**
+ * Precision Graphite + Warm Brass Canvas bar chart for Daily (24h), Weekly (7d), and Monthly (30d)
+ * word/character typing activity with tap & drag-scrub inspection.
+ */
+class StatsChartView(context: Context) : View(context) {
+    private var points: List<StatsBarPoint> = emptyList()
+    private var range: StatsRange = StatsRange.MONTHLY
+    private var showChars: Boolean = false
+    private var selectedIndex: Int = -1
+
+    var onSelectionChanged: ((StatsBarPoint?) -> Unit)? = null
+
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = UiPalette.hairlineSoft
+        strokeWidth = context.dp(1f)
+    }
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = UiPalette.hairline
+        strokeWidth = context.dp(1f)
+    }
+    private val barActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = UiPalette.accent }
+    private val barHoverPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = UiPalette.accentHover }
+    private val barNormalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 226, 164, 77) }
+    private val barEmptyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(26, 237, 237, 237) }
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(18, 226, 164, 77) }
+    private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = UiPalette.textMuted
+        textSize = context.dp(9.5f)
+        typeface = Typeface.MONOSPACE
+    }
+    private val barRect = RectF()
+
+    fun setData(pts: List<StatsBarPoint>, r: StatsRange, chars: Boolean) {
+        points = pts
+        range = r
+        showChars = chars
+        if (selectedIndex >= pts.size) selectedIndex = -1
+        invalidate()
+    }
+
+    private fun niceCeiling(maxVal: Long): Long {
+        if (maxVal <= 10L) return 10L
+        val exp = Math.pow(10.0, Math.floor(Math.log10(maxVal.toDouble())))
+        val frac = maxVal.toDouble() / exp
+        val nice = when {
+            frac <= 1.0 -> 1.0
+            frac <= 2.0 -> 2.0
+            frac <= 5.0 -> 5.0
+            else -> 10.0
+        }
+        return max(10L, Math.ceil(nice * exp).toLong())
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val pLeft = context.dp(4f)
+        val pRight = max(pLeft + 10f, width - context.dp(38f))
+        when (event.action) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (points.isNotEmpty() && event.x in pLeft..pRight) {
+                    val slotW = (pRight - pLeft) / points.size.toFloat()
+                    val idx = ((event.x - pLeft) / slotW).toInt().coerceIn(0, points.size - 1)
+                    if (idx != selectedIndex) {
+                        selectedIndex = idx
+                        invalidate()
+                        onSelectionChanged?.invoke(points[idx])
+                    }
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val d = context.resources.displayMetrics.density
+        val pLeft = 4f * d
+        val pRight = max(pLeft + 16f, width - 38f * d)
+        val pTop = 10f * d
+        val pBottom = max(pTop + 16f, height - 20f * d)
+        val pW = pRight - pLeft
+        val pH = pBottom - pTop
+
+        var rawMax = 0L
+        for (p in points) {
+            val v = if (showChars) p.chars else p.words
+            if (v > rawMax) rawMax = v
+        }
+        val ceilVal = niceCeiling(rawMax)
+        val midY = pTop + pH * 0.5f
+
+        canvas.drawLine(pLeft, pTop, pRight, pTop, gridPaint)
+        canvas.drawLine(pLeft, midY, pRight, midY, gridPaint)
+        canvas.drawLine(pLeft, pBottom, pRight, pBottom, basePaint)
+
+        axisPaint.color = UiPalette.textMuted
+        axisPaint.textAlign = Paint.Align.RIGHT
+        val fm = axisPaint.fontMetrics
+        val yOff = -(fm.ascent + fm.descent) * 0.5f
+        canvas.drawText(DailyStatsStore.formatCompact(ceilVal), width - 2f * d, pTop + yOff, axisPaint)
+        canvas.drawText(DailyStatsStore.formatCompact(ceilVal / 2L), width - 2f * d, midY + yOff, axisPaint)
+        canvas.drawText("0", width - 2f * d, pBottom + yOff, axisPaint)
+
+        if (points.isEmpty()) return
+
+        val n = points.size
+        val slotW = pW / n.toFloat()
+        val gap = (if (n <= 7) 10f else if (n <= 24) 3f else 2.2f) * d
+        val barW = max(2.5f * d, min(28f * d, slotW - gap))
+
+        for (i in 0 until n) {
+            val pt = points[i]
+            val slotX = pLeft + i * slotW
+            val bx = slotX + (slotW - barW) * 0.5f
+
+            if (i == selectedIndex) {
+                canvas.drawRect(slotX + d, pTop, slotX + slotW - d, pBottom, highlightPaint)
+            }
+
+            val v = if (showChars) pt.chars else pt.words
+            if (v <= 0L) {
+                canvas.drawRect(bx, pBottom - 2f * d, bx + barW, pBottom, barEmptyPaint)
+            } else {
+                val bh = max(3f * d, (v.toFloat() / ceilVal.toFloat()) * (pH - 2f * d))
+                val by = pBottom - bh
+                val rad = min(3f * d, min(barW * 0.4f, bh * 0.4f))
+                barRect.set(bx, by, bx + barW, pBottom)
+                val paint = when {
+                    i == selectedIndex -> barHoverPaint
+                    pt.isCurrent -> barActivePaint
+                    else -> barNormalPaint
+                }
+                canvas.drawRoundRect(barRect, rad, rad, paint)
+            }
+        }
+
+        axisPaint.textAlign = Paint.Align.CENTER
+        val tickBaseline = pBottom + 13f * d
+        for (i in 0 until n) {
+            val drawTick = when (range) {
+                StatsRange.WEEKLY -> true
+                StatsRange.DAILY -> i == 0 || i == 6 || i == 12 || i == 18 || i == 23
+                StatsRange.MONTHLY -> i == 0 || i == 9 || i == 19 || i == n - 1
+            }
+            if (!drawTick) continue
+            val cx = (pLeft + (i + 0.5f) * slotW).coerceIn(pLeft + 16f * d, pRight - 16f * d)
+            axisPaint.color = if (points[i].isCurrent) UiPalette.textSecondary else UiPalette.textMuted
+            canvas.drawText(points[i].label, cx, tickBaseline, axisPaint)
+        }
+    }
+}

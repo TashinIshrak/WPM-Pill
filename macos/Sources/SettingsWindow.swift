@@ -42,12 +42,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     private var accessibilityBtn: FlatButton?
 
     // Daily stats UI
+    private var wordsCard: RuledGroup?
+    private var charsCard: RuledGroup?
     private var todayWordsValLbl: NSTextField?
     private var todayWordsSubLbl: NSTextField?
     private var todayCharsValLbl: NSTextField?
     private var todayCharsSubLbl: NSTextField?
-    private var histDateLbls: [NSTextField] = []
-    private var histCountLbls: [NSTextField] = []
+    private var recordsListView: DailyRecordsListView?
+    private var statsChartView: StatsChartView?
+    private var chartReadoutLbl: NSTextField?
+    private var statsRange: StatsRange = .monthly
+    private var statsChartShowChars = false
     private var lastRenderedStatsChars: Int64 = -1
     private var lastRenderedStatsWords: Int64 = -1
 
@@ -172,8 +177,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         syncActions.removeAll()
         navItems.removeAll()
         tabPages.removeAll()
-        histDateLbls.removeAll()
-        histCountLbls.removeAll()
+        recordsListView = nil
+        statsChartView = nil
         window.contentView = nil
         onClosed()
     }
@@ -238,6 +243,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             ctx.move(to: CGPoint(x: b.width - 0.5, y: 0))
             ctx.addLine(to: CGPoint(x: b.width - 0.5, y: b.height))
             ctx.strokePath()
+            ctx.setStrokeColor(UiPalette.hairlineSoft.cgColor)
+            ctx.move(to: CGPoint(x: 16, y: 160.5))
+            ctx.addLine(to: CGPoint(x: b.width - 16, y: 160.5))
+            ctx.strokePath()
         }
         root.addSubview(sidebar)
 
@@ -253,7 +262,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         byLink.onClick = { Self.openUrl(Self.facebookUrl) }
         sidebar.addSubview(byLink)
 
-        statusBtn = FlatButton(frame: NSRect(x: 16, y: 76, width: 176, height: 32))
+        statusBtn = FlatButton(frame: NSRect(x: 16, y: 74, width: 176, height: 32))
         statusBtn.title = "Active"
         statusBtn.rightMeta = "On"
         statusBtn.leftAlign = true
@@ -265,9 +274,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         }
         sidebar.addSubview(statusBtn)
 
+        // Top menu: Daily stats (above Configure, separated by gap + quiet hairline)
+        let dailyNav = NavItem(frame: NSRect(x: 16, y: 120, width: 176, height: 32))
+        dailyNav.title = "Daily stats"
+        dailyNav.iconKind = .stats
+        dailyNav.onClick = { [weak self] in self?.selectTab(0) }
+        sidebar.addSubview(dailyNav)
+        navItems.append(dailyNav)
+
         sidebar.addSubview(UiDraw.makeLabel(
             "Configure",
-            frame: NSRect(x: 20, y: 128, width: 160, height: 16),
+            frame: NSRect(x: 20, y: 170, width: 160, height: 16),
             font: UiFonts.sans(11.5),
             color: UiPalette.textMuted
         ))
@@ -277,15 +294,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             ("Glassmorphism", .glass),
             ("Shape and type", .shape),
             ("WPM and timing", .timing),
-            ("Daily stats", .stats),
             ("Position and app", .position)
         ]
 
         for (i, def) in navDefs.enumerated() {
-            let item = NavItem(frame: NSRect(x: 16, y: 148 + CGFloat(i) * 36, width: 176, height: 32))
+            let tabIdx = i + 1
+            let item = NavItem(frame: NSRect(x: 16, y: 192 + CGFloat(i) * 36, width: 176, height: 32))
             item.title = def.0
             item.iconKind = def.1
-            item.onClick = { [weak self] in self?.selectTab(i) }
+            item.onClick = { [weak self] in self?.selectTab(tabIdx) }
             sidebar.addSubview(item)
             navItems.append(item)
         }
@@ -354,11 +371,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         let pageH: CGFloat = 448
 
         tabPages = [
+            buildStatsTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildAppearanceTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildGlassTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildShapeTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildTimingTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
-            buildStatsTab(left: mainLeft, top: pageTop, width: mainW, height: pageH),
             buildPositionTab(left: mainLeft, top: pageTop, width: mainW, height: pageH)
         ]
 
@@ -444,8 +461,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             tabPages[i].isHidden = (i != idx)
             navItems[i].isActive = (i == idx)
         }
-        if idx == 1 {
+        if idx == 2 {
             backdropSeg.selectedIndex = StageBackdrop.glass.rawValue
+        }
+        if idx == 0 {
+            refreshDailyStatsUi(force: true)
         }
     }
 
@@ -948,61 +968,61 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
     }
 
     // ============================================================
-    // TAB 4: DAILY STATS (Words & Characters per Day — Zero Keylogging)
+    // TAB 0: DAILY STATS (Summary Cards -> Daily Records -> Activity Graph)
     // ============================================================
     private func buildStatsTab(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> FlippedView {
         let page = createPage(left: left, top: top, width: width, height: height)
         let halfW = floor((width - 12) / 2)
 
-        // Stat Card 1: Words today
-        let wordsCard = RuledGroup(frame: NSRect(x: 0, y: 0, width: halfW, height: 112))
-        wordsCard.title = "Words today"
+        // Row 1 (y=0, h=88): Words & Characters summary cards
+        let wCard = RuledGroup(frame: NSRect(x: 0, y: 0, width: halfW, height: 88))
+        wCard.title = "Words · 30 days"
         let wordsVal = UiDraw.makeLabel(
             "0",
-            frame: NSRect(x: 16, y: 36, width: halfW - 32, height: 40),
-            font: UiFonts.mono(28.0, weight: .bold),
+            frame: NSRect(x: 16, y: 30, width: halfW - 32, height: 32),
+            font: UiFonts.mono(25.0, weight: .bold),
             color: UiPalette.accent
         )
         let wordsSub = UiDraw.makeLabel(
             "Today",
-            frame: NSRect(x: 16, y: 82, width: halfW - 32, height: 18),
-            font: UiFonts.sans(11.5),
+            frame: NSRect(x: 16, y: 64, width: halfW - 32, height: 16),
+            font: UiFonts.sans(11.0),
             color: UiPalette.textMuted
         )
-        wordsCard.addSubview(wordsVal)
-        wordsCard.addSubview(wordsSub)
+        wCard.addSubview(wordsVal)
+        wCard.addSubview(wordsSub)
+        wordsCard = wCard
         todayWordsValLbl = wordsVal
         todayWordsSubLbl = wordsSub
-        page.addSubview(wordsCard)
+        page.addSubview(wCard)
 
-        // Stat Card 2: Characters today
         let charsW = width - (halfW + 12)
-        let charsCard = RuledGroup(frame: NSRect(x: halfW + 12, y: 0, width: charsW, height: 112))
-        charsCard.title = "Characters today"
+        let cCard = RuledGroup(frame: NSRect(x: halfW + 12, y: 0, width: charsW, height: 88))
+        cCard.title = "Characters · 30 days"
         let charsVal = UiDraw.makeLabel(
             "0",
-            frame: NSRect(x: 16, y: 36, width: charsW - 32, height: 40),
-            font: UiFonts.mono(28.0, weight: .bold),
+            frame: NSRect(x: 16, y: 30, width: charsW - 32, height: 32),
+            font: UiFonts.mono(25.0, weight: .bold),
             color: UiPalette.textPrimary
         )
         let charsSub = UiDraw.makeLabel(
-            "Counts only text fields · zero logging",
-            frame: NSRect(x: 16, y: 82, width: charsW - 32, height: 18),
-            font: UiFonts.sans(11.5),
+            "Text fields only · zero logging",
+            frame: NSRect(x: 16, y: 64, width: charsW - 32, height: 16),
+            font: UiFonts.sans(11.0),
             color: UiPalette.textMuted
         )
-        charsCard.addSubview(charsVal)
-        charsCard.addSubview(charsSub)
+        cCard.addSubview(charsVal)
+        cCard.addSubview(charsSub)
+        charsCard = cCard
         todayCharsValLbl = charsVal
         todayCharsSubLbl = charsSub
-        page.addSubview(charsCard)
+        page.addSubview(cCard)
 
-        // Card 3: Daily history (last 7 calendar days)
-        let histGroup = RuledGroup(frame: NSRect(x: 0, y: 124, width: width, height: 320))
-        histGroup.title = "Daily history"
-        histGroup.dividerYs = [78, 118, 158, 198, 238, 278]
+        // Row 2 (y=98, h=152): Scrollable Daily Records (above graph)
+        let recordsGroup = RuledGroup(frame: NSRect(x: 0, y: 98, width: width, height: 152))
+        recordsGroup.title = "Daily records"
 
-        let resetBtn = FlatButton(frame: NSRect(x: width - 116, y: 7, width: 100, height: 22))
+        let resetBtn = FlatButton(frame: NSRect(x: width - 112, y: 7, width: 96, height: 22))
         resetBtn.title = "Reset today"
         resetBtn.font = UiFonts.sans(10.8)
         resetBtn.textColor = UiPalette.textMuted
@@ -1012,36 +1032,71 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             self?.stats.resetToday()
             self?.refreshDailyStatsUi(force: true)
         }
-        histGroup.addSubview(resetBtn)
+        recordsGroup.addSubview(resetBtn)
 
-        histDateLbls.removeAll()
-        histCountLbls.removeAll()
-        for i in 0..<7 {
-            let rowY: CGFloat = 46 + CGFloat(i) * 40
-            let dLbl = UiDraw.makeLabel(
-                "",
-                frame: NSRect(x: 16, y: rowY, width: 220, height: 20),
-                font: UiFonts.sans(12.2),
-                color: i == 0 ? UiPalette.textPrimary : UiPalette.textSecondary
-            )
-            let cLbl = UiDraw.makeLabel(
-                "",
-                frame: NSRect(x: 240, y: rowY, width: width - 256, height: 20),
-                font: UiFonts.mono(12.0),
-                color: i == 0 ? UiPalette.accent : UiPalette.textSecondary,
-                alignment: .right
-            )
-            histGroup.addSubview(dLbl)
-            histGroup.addSubview(cLbl)
-            histDateLbls.append(dLbl)
-            histCountLbls.append(cLbl)
+        let recList = DailyRecordsListView(frame: NSRect(x: 12, y: 34, width: width - 24, height: 110))
+        recordsListView = recList
+        recordsGroup.addSubview(recList)
+        page.addSubview(recordsGroup)
+
+        // Row 3 (y=260, h=186): Activity Graph BELOW daily records
+        let chartGroup = RuledGroup(frame: NSRect(x: 0, y: 260, width: width, height: 186))
+        chartGroup.title = "Activity"
+
+        let readout = UiDraw.makeLabel(
+            "Last 30 days",
+            frame: NSRect(x: 82, y: 10, width: 222, height: 18),
+            font: UiFonts.mono(10.5),
+            color: UiPalette.textMuted
+        )
+        chartReadoutLbl = readout
+        chartGroup.addSubview(readout)
+
+        let metricSeg = SegmentedControl(frame: NSRect(x: width - 294, y: 6, width: 102, height: 24))
+        metricSeg.items = ["Words", "Chars"]
+        metricSeg.setSelectedSilent(0)
+        metricSeg.onSelectedIndexChanged = { [weak self] idx in
+            self?.statsChartShowChars = (idx == 1)
+            self?.refreshDailyStatsUi(force: true)
         }
+        chartGroup.addSubview(metricSeg)
 
-        page.addSubview(histGroup)
+        let rangeSeg = SegmentedControl(frame: NSRect(x: width - 186, y: 6, width: 172, height: 24))
+        rangeSeg.items = ["Daily", "Weekly", "Monthly"]
+        rangeSeg.setSelectedSilent(statsRange.rawValue)
+        rangeSeg.onSelectedIndexChanged = { [weak self] idx in
+            self?.statsRange = StatsRange(rawValue: idx) ?? .monthly
+            self?.refreshDailyStatsUi(force: true)
+        }
+        chartGroup.addSubview(rangeSeg)
+
+        let chart = StatsChartView(frame: NSRect(x: 12, y: 36, width: width - 24, height: 142))
+        chart.onHoverChanged = { [weak self] pt in
+            guard let self = self, let lbl = self.chartReadoutLbl else { return }
+            if let p = pt {
+                lbl.textColor = UiPalette.accent
+                lbl.stringValue = "\(p.detailLabel) · \(DailyStats.formatCount(p.words)) w · \(DailyStats.formatCount(p.chars)) ch"
+            } else {
+                lbl.textColor = UiPalette.textMuted
+                lbl.stringValue = Self.defaultChartSubtitle(for: self.statsRange)
+            }
+        }
+        statsChartView = chart
+        chartGroup.addSubview(chart)
+        page.addSubview(chartGroup)
+
         syncActions.append { [weak self] in
             self?.refreshDailyStatsUi(force: true)
         }
         return page
+    }
+
+    private static func defaultChartSubtitle(for range: StatsRange) -> String {
+        switch range {
+        case .daily: return "Today by hour"
+        case .weekly: return "Last 7 days"
+        case .monthly: return "Last 30 days"
+        }
     }
 
     private func refreshDailyStatsUi(force: Bool) {
@@ -1057,32 +1112,51 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
         lastRenderedStatsChars = today.chars
         lastRenderedStatsWords = today.words
 
-        let yest = stats.yesterday()
-        wordsVal.stringValue = DailyStats.formatCount(today.words)
-        wordsSub.stringValue = yest.words > 0
-            ? "vs \(DailyStats.formatCount(yest.words)) yesterday"
-            : DailyStats.formatFriendlyDate(today.dateKey)
+        let totals = stats.rangeTotals(statsRange)
+        switch statsRange {
+        case .daily:
+            wordsCard?.title = "Words today"
+            charsCard?.title = "Characters today"
+            let yest = stats.yesterday()
+            wordsSub.stringValue = yest.words > 0
+                ? "vs \(DailyStats.formatCount(yest.words)) yesterday"
+                : DailyStats.formatFriendlyDate(today.dateKey)
+        case .weekly:
+            wordsCard?.title = "Words · 7 days"
+            charsCard?.title = "Characters · 7 days"
+            let avgDay = totals.activeDays > 0 ? totals.words / Int64(totals.activeDays) : 0
+            wordsSub.stringValue = totals.activeDays > 0
+                ? "\(DailyStats.formatCount(avgDay))/day across \(totals.activeDays) active \(totals.activeDays == 1 ? "day" : "days")"
+                : "Last 7 calendar days"
+        case .monthly:
+            wordsCard?.title = "Words · 30 days"
+            charsCard?.title = "Characters · 30 days"
+            let avgDay = totals.activeDays > 0 ? totals.words / Int64(totals.activeDays) : 0
+            wordsSub.stringValue = totals.activeDays > 0
+                ? "\(DailyStats.formatCount(avgDay))/day across \(totals.activeDays) active \(totals.activeDays == 1 ? "day" : "days")"
+                : "Last 30 calendar days"
+        }
+        wordsCard?.needsDisplay = true
+        charsCard?.needsDisplay = true
 
-        charsVal.stringValue = DailyStats.formatCount(today.chars)
-        if today.words > 0 {
-            let avg = Double(today.chars) / Double(today.words)
+        wordsVal.stringValue = DailyStats.formatCount(totals.words)
+        charsVal.stringValue = DailyStats.formatCount(totals.chars)
+        if totals.words > 0 {
+            let avg = Double(totals.chars) / Double(totals.words)
             charsSub.stringValue = String(format: "%.1f chars per word", avg)
         } else {
-            charsSub.stringValue = "Counts only text fields · zero logging"
+            charsSub.stringValue = "Text fields only · zero logging"
         }
 
-        let recent = stats.recentDays(7)
-        for i in 0..<histDateLbls.count {
-            if i < recent.count {
-                let d = recent[i]
-                histDateLbls[i].stringValue = DailyStats.formatFriendlyDate(d.dateKey)
-                histCountLbls[i].stringValue = "\(DailyStats.formatCount(d.words)) words  ·  \(DailyStats.formatCount(d.chars)) chars"
-                histDateLbls[i].isHidden = false
-                histCountLbls[i].isHidden = false
-            } else {
-                histDateLbls[i].isHidden = true
-                histCountLbls[i].isHidden = true
-            }
+        recordsListView?.setEntries(stats.recordsForRange(statsRange))
+        statsChartView?.setData(
+            points: stats.series(for: statsRange),
+            range: statsRange,
+            showChars: statsChartShowChars
+        )
+        if force, let lbl = chartReadoutLbl {
+            lbl.textColor = UiPalette.textMuted
+            lbl.stringValue = Self.defaultChartSubtitle(for: statsRange)
         }
     }
 

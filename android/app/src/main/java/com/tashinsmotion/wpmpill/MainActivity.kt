@@ -58,14 +58,17 @@ class MainActivity : Activity() {
     private var checkUpdateBtn: FlatButtonView? = null
 
     // Daily stats UI
+    private var wordsCardTitleLbl: TextView? = null
+    private var charsCardTitleLbl: TextView? = null
     private var todayWordsValLbl: TextView? = null
     private var todayWordsSubLbl: TextView? = null
     private var todayCharsValLbl: TextView? = null
     private var todayCharsSubLbl: TextView? = null
-    private val histRows = ArrayList<LinearLayout>()
-    private val histDividers = ArrayList<View>()
-    private val histDateLbls = ArrayList<TextView>()
-    private val histCountLbls = ArrayList<TextView>()
+    private var recordsListContainer: LinearLayout? = null
+    private var statsChartView: StatsChartView? = null
+    private var chartReadoutLbl: TextView? = null
+    private var statsRange: StatsRange = StatsRange.MONTHLY
+    private var statsChartShowChars = false
     private var lastRenderedStatsChars = -1L
     private var lastRenderedStatsWords = -1L
 
@@ -346,11 +349,11 @@ class MainActivity : Activity() {
         })
 
         val pages = listOf(
+            buildStatsTab(),
             buildAppearanceTab(),
             buildGlassTab(),
             buildShapeTab(),
             buildTimingTab(),
-            buildStatsTab(),
             buildPositionTab()
         )
         for (p in pages) {
@@ -406,7 +409,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val hintLbl = makeLabel(
                 this,
-                "Blocked by Android \"Restricted setting\"? Tap App info below \u2192 \u22ee (top right) or bottom switch \u2192 Allow restricted settings, then enable Accessibility.",
+                "Blocked by Android \"Restricted setting\"? First tap WPMPill in Accessibility so the popup appears, then tap App info below \u2192 \u22ee (top right) or bottom switch \u2192 Allow restricted settings.",
                 sizeSp = 11.2f,
                 color = UiPalette.textMuted
             )
@@ -505,18 +508,41 @@ class MainActivity : Activity() {
         val hScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
         }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        // Top menu item: Daily stats first, then clean gap + Configure divider + remaining tabs
+        val statsBtn = NavTabButtonView(this, "Daily stats", NavIconKind.STATS).apply {
+            onTap = { selectTab(0) }
+        }
+        navTabs.add(statsBtn)
+        row.addView(statsBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dpInt(36f)))
+
+        // Gap + subtle vertical hairline + Configure label
+        val sep = View(this).apply { setBackgroundColor(UiPalette.hairline) }
+        row.addView(sep, LinearLayout.LayoutParams(max(1, dpInt(1f)), dpInt(20f)).apply {
+            marginStart = dpInt(10f)
+            marginEnd = dpInt(10f)
+        })
+
+        val cfgLbl = makeLabel(this, "Configure", sizeSp = 11f, color = UiPalette.textMuted)
+        row.addView(cfgLbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dpInt(8f)
+        })
+
         val defs = listOf(
             "Appearance" to NavIconKind.APPEARANCE,
             "Glass" to NavIconKind.GLASS,
             "Shape" to NavIconKind.SHAPE,
             "Timing" to NavIconKind.TIMING,
-            "Stats" to NavIconKind.STATS,
             "Position" to NavIconKind.POSITION
         )
         for ((i, def) in defs.withIndex()) {
+            val tabIdx = i + 1
             val btn = NavTabButtonView(this, def.first, def.second).apply {
-                onTap = { selectTab(i) }
+                onTap = { selectTab(tabIdx) }
             }
             navTabs.add(btn)
             row.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dpInt(36f)).apply {
@@ -533,8 +559,11 @@ class MainActivity : Activity() {
             tabPages[i].visibility = if (i == idx) View.VISIBLE else View.GONE
             navTabs[i].active = (i == idx)
         }
-        if (idx == 1) {
+        if (idx == 2) {
             backdropSeg.selectedIndex = StageBackdrop.GLASS.id
+        }
+        if (idx == 0) {
+            refreshDailyStatsUi(force = true)
         }
     }
 
@@ -897,37 +926,44 @@ class MainActivity : Activity() {
     }
 
     // ============================================================
-    // TAB 4: POSITION AND APP
-    // ============================================================
-    // ============================================================
-    // TAB 4: DAILY STATS (Words & Characters per Day — Zero Keylogging)
+    // TAB 0: DAILY STATS (Summary Cards -> Daily Records -> Activity Graph)
     // ============================================================
     private fun buildStatsTab(): LinearLayout {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        // Top row: Words today + Characters today (unslopped tabular counters)
+        // Row 1: Words + Characters summary cards
         val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
-        val wordsCard = RuledGroupLayout(this, "Words today")
-        val wVal = makeLabel(this, "0", sizeSp = 26f, color = UiPalette.accent, bold = true, mono = true)
-        val wSub = makeLabel(this, "Today", sizeSp = 11.2f, color = UiPalette.textMuted).apply {
+        val wordsCard = RuledGroupLayout(this, null)
+        val wTitle = makeLabel(this, "Words · 30 days", sizeSp = 12f, color = UiPalette.textSecondary, bold = true)
+        val wVal = makeLabel(this, "0", sizeSp = 24f, color = UiPalette.accent, bold = true, mono = true).apply {
             setPadding(0, dpInt(4f), 0, 0)
         }
+        val wSub = makeLabel(this, "Last 30 days", sizeSp = 11f, color = UiPalette.textMuted).apply {
+            setPadding(0, dpInt(3f), 0, 0)
+        }
+        wordsCard.addView(wTitle)
         wordsCard.addView(wVal)
         wordsCard.addView(wSub)
+        wordsCardTitleLbl = wTitle
         todayWordsValLbl = wVal
         todayWordsSubLbl = wSub
         topRow.addView(wordsCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dpInt(5f)
         })
 
-        val charsCard = RuledGroupLayout(this, "Characters today")
-        val cVal = makeLabel(this, "0", sizeSp = 26f, color = UiPalette.textPrimary, bold = true, mono = true)
-        val cSub = makeLabel(this, "Zero keylogging", sizeSp = 11.2f, color = UiPalette.textMuted).apply {
+        val charsCard = RuledGroupLayout(this, null)
+        val cTitle = makeLabel(this, "Characters · 30 days", sizeSp = 12f, color = UiPalette.textSecondary, bold = true)
+        val cVal = makeLabel(this, "0", sizeSp = 24f, color = UiPalette.textPrimary, bold = true, mono = true).apply {
             setPadding(0, dpInt(4f), 0, 0)
         }
+        val cSub = makeLabel(this, "Zero keylogging", sizeSp = 11f, color = UiPalette.textMuted).apply {
+            setPadding(0, dpInt(3f), 0, 0)
+        }
+        charsCard.addView(cTitle)
         charsCard.addView(cVal)
         charsCard.addView(cSub)
+        charsCardTitleLbl = cTitle
         todayCharsValLbl = cVal
         todayCharsSubLbl = cSub
         topRow.addView(charsCard, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -936,14 +972,14 @@ class MainActivity : Activity() {
 
         col.addView(topRow, groupLp())
 
-        // Card 2: Daily history (last 7 calendar days) + Reset today button
-        val histCard = RuledGroupLayout(this, null)
+        // Row 2: Daily records card (above graph)
+        val recCard = RuledGroupLayout(this, null)
         val headRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         headRow.addView(
-            makeLabel(this, "Daily history", sizeSp = 12.5f, color = UiPalette.textSecondary, bold = true),
+            makeLabel(this, "Daily records", sizeSp = 12.5f, color = UiPalette.textSecondary, bold = true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
         val resetTodayBtn = FlatButtonView(this, "Reset today").apply {
@@ -955,52 +991,76 @@ class MainActivity : Activity() {
             }
         }
         headRow.addView(resetTodayBtn, LinearLayout.LayoutParams(dpInt(96f), dpInt(28f)))
-        histCard.addView(headRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        recCard.addView(headRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dpInt(8f)
         })
 
-        histRows.clear()
-        histDividers.clear()
-        histDateLbls.clear()
-        histCountLbls.clear()
-        for (i in 0 until 7) {
-            if (i > 0) {
-                val div = View(this).apply { setBackgroundColor(UiPalette.hairlineSoft) }
-                histCard.addView(div, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, max(1, dpInt(1f))).apply {
-                    topMargin = dpInt(7f)
-                    bottomMargin = dpInt(7f)
-                })
-                histDividers.add(div)
-            }
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val dLbl = makeLabel(
-                this,
-                "",
-                sizeSp = 12.2f,
-                color = if (i == 0) UiPalette.textPrimary else UiPalette.textSecondary
-            )
-            val cLbl = makeLabel(
-                this,
-                "",
-                sizeSp = 11.8f,
-                color = if (i == 0) UiPalette.accent else UiPalette.textSecondary,
-                mono = true,
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            )
-            row.addView(dLbl, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(cLbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            histCard.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            histRows.add(row)
-            histDateLbls.add(dLbl)
-            histCountLbls.add(cLbl)
-        }
+        val recList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        recordsListContainer = recList
+        recCard.addView(recList, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        col.addView(recCard, groupLp())
 
-        col.addView(histCard, groupLp())
+        // Row 3: Activity Graph BELOW daily records (selectable Daily / Weekly / Monthly + Words / Chars)
+        val chartCard = RuledGroupLayout(this, null)
+        val chartHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(makeLabel(this, "Activity graph", sizeSp = 12.5f, color = UiPalette.textSecondary, bold = true))
+        val readout = makeLabel(this, "Last 30 days · tap bars", sizeSp = 11f, color = UiPalette.textMuted, mono = true)
+        chartReadoutLbl = readout
+        titleCol.addView(readout)
+        chartHead.addView(titleCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val metricSeg = SegmentedControlView(this, listOf("Words", "Chars")).apply {
+            setSelectedSilent(0)
+            onSelectedIndexChanged = { idx ->
+                statsChartShowChars = (idx == 1)
+                refreshDailyStatsUi(force = true)
+            }
+        }
+        chartHead.addView(metricSeg, LinearLayout.LayoutParams(dpInt(112f), dpInt(28f)))
+        chartCard.addView(chartHead, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val rangeSeg = SegmentedControlView(this, listOf("Daily", "Weekly", "Monthly")).apply {
+            setSelectedSilent(statsRange.id)
+            onSelectedIndexChanged = { idx ->
+                statsRange = StatsRange.fromId(idx)
+                refreshDailyStatsUi(force = true)
+            }
+        }
+        chartCard.addView(rangeSeg, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(30f)).apply {
+            topMargin = dpInt(10f)
+            bottomMargin = dpInt(8f)
+        })
+
+        val chart = StatsChartView(this).apply {
+            onSelectionChanged = { pt ->
+                val lbl = chartReadoutLbl
+                if (lbl != null) {
+                    if (pt != null) {
+                        lbl.setTextColor(UiPalette.accent)
+                        lbl.text = "${pt.detailLabel} · ${DailyStatsStore.formatCount(pt.words)} w · ${DailyStatsStore.formatCount(pt.chars)} ch"
+                    } else {
+                        lbl.setTextColor(UiPalette.textMuted)
+                        lbl.text = defaultChartSubtitle(statsRange)
+                    }
+                }
+            }
+        }
+        statsChartView = chart
+        chartCard.addView(chart, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpInt(168f)))
+        col.addView(chartCard, groupLp())
+
         syncActions.add { refreshDailyStatsUi(force = true) }
         return col
+    }
+
+    private fun defaultChartSubtitle(range: StatsRange): String = when (range) {
+        StatsRange.DAILY -> "Today by hour · tap bars"
+        StatsRange.WEEKLY -> "Last 7 days · tap bars"
+        StatsRange.MONTHLY -> "Last 30 days · tap bars"
     }
 
     private fun refreshDailyStatsUi(force: Boolean) {
@@ -1016,34 +1076,94 @@ class MainActivity : Activity() {
         lastRenderedStatsChars = today.chars
         lastRenderedStatsWords = today.words
 
-        val yest = DailyStatsStore.yesterday(this)
-        wVal.text = DailyStatsStore.formatCount(today.words)
-        wSub.text = if (yest.words > 0) {
-            "vs ${DailyStatsStore.formatCount(yest.words)} yesterday"
-        } else {
-            DailyStatsStore.formatFriendlyDate(today.dateKey)
+        val (totWords, totChars, activeDays) = DailyStatsStore.rangeTotals(this, statsRange)
+        when (statsRange) {
+            StatsRange.DAILY -> {
+                wordsCardTitleLbl?.text = "Words today"
+                charsCardTitleLbl?.text = "Characters today"
+                val yest = DailyStatsStore.yesterday(this)
+                wSub.text = if (yest.words > 0) {
+                    "vs ${DailyStatsStore.formatCount(yest.words)} yesterday"
+                } else {
+                    DailyStatsStore.formatFriendlyDate(today.dateKey)
+                }
+            }
+            StatsRange.WEEKLY -> {
+                wordsCardTitleLbl?.text = "Words · 7d"
+                charsCardTitleLbl?.text = "Chars · 7d"
+                val avgDay = if (activeDays > 0) totWords / activeDays else 0L
+                wSub.text = if (activeDays > 0) {
+                    "${DailyStatsStore.formatCount(avgDay)}/day · $activeDays active"
+                } else {
+                    "Last 7 calendar days"
+                }
+            }
+            StatsRange.MONTHLY -> {
+                wordsCardTitleLbl?.text = "Words · 30d"
+                charsCardTitleLbl?.text = "Chars · 30d"
+                val avgDay = if (activeDays > 0) totWords / activeDays else 0L
+                wSub.text = if (activeDays > 0) {
+                    "${DailyStatsStore.formatCount(avgDay)}/day · $activeDays active"
+                } else {
+                    "Last 30 calendar days"
+                }
+            }
         }
 
-        cVal.text = DailyStatsStore.formatCount(today.chars)
-        cSub.text = if (today.words > 0) {
-            val avg = today.chars.toDouble() / today.words.toDouble()
+        wVal.text = DailyStatsStore.formatCount(totWords)
+        cVal.text = DailyStatsStore.formatCount(totChars)
+        cSub.text = if (totWords > 0) {
+            val avg = totChars.toDouble() / totWords.toDouble()
             String.format(java.util.Locale.US, "%.1f chars/word", avg)
         } else {
             "Text fields only · zero logging"
         }
 
-        val recent = DailyStatsStore.recentDays(this, 7)
-        for (i in 0 until histRows.size) {
-            val show = i < recent.size
-            histRows[i].visibility = if (show) View.VISIBLE else View.GONE
-            if (i > 0 && i - 1 < histDividers.size) {
-                histDividers[i - 1].visibility = if (show) View.VISIBLE else View.GONE
+        // Populate daily records list
+        val recContainer = recordsListContainer
+        if (recContainer != null) {
+            recContainer.removeAllViews()
+            val records = DailyStatsStore.recordsForRange(this, statsRange)
+            for ((i, d) in records.withIndex()) {
+                if (i > 0) {
+                    val div = View(this).apply { setBackgroundColor(UiPalette.hairlineSoft) }
+                    recContainer.addView(div, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, max(1, dpInt(1f))).apply {
+                        topMargin = dpInt(6f)
+                        bottomMargin = dpInt(6f)
+                    })
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val dLbl = makeLabel(
+                    this,
+                    DailyStatsStore.formatFriendlyDate(d.dateKey),
+                    sizeSp = 12.2f,
+                    color = if (i == 0) UiPalette.textPrimary else UiPalette.textSecondary
+                )
+                val cLbl = makeLabel(
+                    this,
+                    "${DailyStatsStore.formatCount(d.words)} w · ${DailyStatsStore.formatCount(d.chars)} ch",
+                    sizeSp = 11.6f,
+                    color = if (i == 0) UiPalette.accent else UiPalette.textSecondary,
+                    mono = true,
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                )
+                row.addView(dLbl, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(cLbl, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                recContainer.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
-            if (show) {
-                val d = recent[i]
-                histDateLbls[i].text = DailyStatsStore.formatFriendlyDate(d.dateKey)
-                histCountLbls[i].text = "${DailyStatsStore.formatCount(d.words)} w · ${DailyStatsStore.formatCount(d.chars)} ch"
-            }
+        }
+
+        statsChartView?.setData(
+            DailyStatsStore.series(this, statsRange),
+            statsRange,
+            statsChartShowChars
+        )
+        if (force) {
+            chartReadoutLbl?.setTextColor(UiPalette.textMuted)
+            chartReadoutLbl?.text = defaultChartSubtitle(statsRange)
         }
     }
 

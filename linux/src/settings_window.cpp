@@ -212,6 +212,16 @@ window.wpm-root {
     font-family: monospace;
     font-size: 12px;
 }
+.wpm-sidebar-sep {
+    background-color: rgba(237, 237, 237, 0.08);
+    min-height: 1px;
+    margin: 8px 4px 6px 4px;
+}
+.wpm-sidebar-section {
+    color: #85858B;
+    font-size: 11px;
+    padding: 2px 10px 2px 10px;
+}
 .wpm-preset-btn {
     background-color: #202023;
     border: 1px solid rgba(237, 237, 237, 0.12);
@@ -464,12 +474,12 @@ void SettingsWindow::buildUi() {
         return sw;
     };
 
+    gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildStatsPage()), "stats");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildAppearancePage()), "appearance");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildShapeTypePage()), "shape");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildWpmTimingPage()), "wpm");
-    gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildStatsPage()), "stats");
     gtk_stack_add_named(GTK_STACK(stack_), wrapScroll(buildPositionAppPage()), "position");
-    gtk_stack_set_visible_child_name(GTK_STACK(stack_), "appearance");
+    gtk_stack_set_visible_child_name(GTK_STACK(stack_), "stats");
 
     gtk_box_pack_start(GTK_BOX(rightVbox), stack_, TRUE, TRUE, 0);
 
@@ -517,10 +527,21 @@ GtkWidget* SettingsWindow::buildSidebar() {
     gtk_widget_set_size_request(spacerTop, -1, 10);
     gtk_box_pack_start(GTK_BOX(box), spacerTop, FALSE, FALSE, 0);
 
-    const char* labels[5] = {"Appearance", "Shape and type", "WPM and timing", "Daily stats", "Position and app"};
-    const char* ids[5] = {"appearance", "shape", "wpm", "stats", "position"};
+    const char* labels[5] = {"Daily stats", "Appearance", "Shape and type", "WPM and timing", "Position and app"};
+    const char* ids[5] = {"stats", "appearance", "shape", "wpm", "position"};
 
     for (int i = 0; i < 5; ++i) {
+        if (i == 1) {
+            GtkWidget* sepLine = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+            gtk_style_context_add_class(gtk_widget_get_style_context(sepLine), "wpm-sidebar-sep");
+            gtk_box_pack_start(GTK_BOX(box), sepLine, FALSE, FALSE, 0);
+
+            GtkWidget* cfgLbl = gtk_label_new("Configure");
+            gtk_widget_set_halign(cfgLbl, GTK_ALIGN_START);
+            gtk_style_context_add_class(gtk_widget_get_style_context(cfgLbl), "wpm-sidebar-section");
+            gtk_box_pack_start(GTK_BOX(box), cfgLbl, FALSE, FALSE, 0);
+        }
+
         GtkWidget* btn = gtk_button_new_with_label(labels[i]);
         gtk_button_set_relief(GTK_BUTTON(btn), GTK_RELIEF_NONE);
         GtkWidget* lbl = gtk_bin_get_child(GTK_BIN(btn));
@@ -536,6 +557,7 @@ GtkWidget* SettingsWindow::buildSidebar() {
                 else gtk_style_context_remove_class(sc, "active");
             }
             gtk_stack_set_visible_child_name(GTK_STACK(stack_), pageId.c_str());
+            if (idx == 0) refreshStatsUi(true);
         });
         g_signal_connect(
             btn,
@@ -1554,50 +1576,60 @@ GtkWidget* SettingsWindow::buildWpmTimingPage() {
 }
 
 GtkWidget* SettingsWindow::buildStatsPage() {
-    GtkWidget* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+    GtkWidget* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_container_set_border_width(GTK_CONTAINER(page), 18);
 
-    // Top row: Words today + Characters today (unslopped, clean tabular figures)
+    // Row 1: Words & Characters summary cards
     GtkWidget* topRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     gtk_box_set_homogeneous(GTK_BOX(topRow), TRUE);
 
-    GtkWidget* wordsBody = nullptr;
-    GtkWidget* wordsCard = makeCard("Words today", wordsBody);
+    GtkWidget* wordsCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_style_context_add_class(gtk_widget_get_style_context(wordsCard), "wpm-card");
+    wordsCardTitleLbl_ = gtk_label_new("Words · 30 days");
+    gtk_widget_set_halign(wordsCardTitleLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(wordsCardTitleLbl_), "wpm-card-title");
+    gtk_box_pack_start(GTK_BOX(wordsCard), wordsCardTitleLbl_, FALSE, FALSE, 0);
+
     todayWordsValLbl_ = gtk_label_new("0");
     gtk_widget_set_halign(todayWordsValLbl_, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(todayWordsValLbl_), "wpm-stat-val-accent");
-    gtk_box_pack_start(GTK_BOX(wordsBody), todayWordsValLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(wordsCard), todayWordsValLbl_, FALSE, FALSE, 0);
 
-    todayWordsSubLbl_ = gtk_label_new("Today");
+    todayWordsSubLbl_ = gtk_label_new("Last 30 calendar days");
     gtk_widget_set_halign(todayWordsSubLbl_, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(todayWordsSubLbl_), "wpm-row-sub");
-    gtk_box_pack_start(GTK_BOX(wordsBody), todayWordsSubLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(wordsCard), todayWordsSubLbl_, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(topRow), wordsCard, TRUE, TRUE, 0);
 
-    GtkWidget* charsBody = nullptr;
-    GtkWidget* charsCard = makeCard("Characters today", charsBody);
+    GtkWidget* charsCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_style_context_add_class(gtk_widget_get_style_context(charsCard), "wpm-card");
+    charsCardTitleLbl_ = gtk_label_new("Characters · 30 days");
+    gtk_widget_set_halign(charsCardTitleLbl_, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(charsCardTitleLbl_), "wpm-card-title");
+    gtk_box_pack_start(GTK_BOX(charsCard), charsCardTitleLbl_, FALSE, FALSE, 0);
+
     todayCharsValLbl_ = gtk_label_new("0");
     gtk_widget_set_halign(todayCharsValLbl_, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(todayCharsValLbl_), "wpm-stat-val-primary");
-    gtk_box_pack_start(GTK_BOX(charsBody), todayCharsValLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(charsCard), todayCharsValLbl_, FALSE, FALSE, 0);
 
-    todayCharsSubLbl_ = gtk_label_new("Counts only text fields · zero logging");
+    todayCharsSubLbl_ = gtk_label_new("Text fields only · zero logging");
     gtk_widget_set_halign(todayCharsSubLbl_, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(todayCharsSubLbl_), "wpm-row-sub");
-    gtk_box_pack_start(GTK_BOX(charsBody), todayCharsSubLbl_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(charsCard), todayCharsSubLbl_, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(topRow), charsCard, TRUE, TRUE, 0);
 
     gtk_box_pack_start(GTK_BOX(page), topRow, FALSE, FALSE, 0);
 
-    // Bottom card: Daily history (last 7 calendar days) + Reset today action
-    GtkWidget* histCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_style_context_add_class(gtk_widget_get_style_context(histCard), "wpm-card");
+    // Row 2: Scrollable Daily records (above graph)
+    GtkWidget* recCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(recCard), "wpm-card");
 
-    GtkWidget* histHead = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget* histTitle = gtk_label_new("Daily history");
-    gtk_widget_set_halign(histTitle, GTK_ALIGN_START);
-    gtk_style_context_add_class(gtk_widget_get_style_context(histTitle), "wpm-card-title");
-    gtk_box_pack_start(GTK_BOX(histHead), histTitle, TRUE, TRUE, 0);
+    GtkWidget* recHead = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget* recTitle = gtk_label_new("Daily records");
+    gtk_widget_set_halign(recTitle, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(recTitle), "wpm-card-title");
+    gtk_box_pack_start(GTK_BOX(recHead), recTitle, TRUE, TRUE, 0);
 
     GtkWidget* resetTodayBtn = gtk_button_new_with_label("Reset today");
     gtk_style_context_add_class(gtk_widget_get_style_context(resetTodayBtn), "wpm-social-btn");
@@ -1611,39 +1643,271 @@ GtkWidget* SettingsWindow::buildStatsPage() {
         }),
         this
     );
-    gtk_box_pack_start(GTK_BOX(histHead), resetTodayBtn, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(histCard), histHead, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(recHead), resetTodayBtn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(recCard), recHead, FALSE, FALSE, 0);
 
-    for (int i = 0; i < 7; ++i) {
-        GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-        if (i > 0) {
-            gtk_style_context_add_class(gtk_widget_get_style_context(row), "wpm-hist-row");
-        }
-        gtk_widget_set_no_show_all(row, TRUE);
+    GtkWidget* recScroll = gtk_scrolled_window_new(nullptr, nullptr);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(recScroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(recScroll, -1, 132);
+    recordsBox_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_container_add(GTK_CONTAINER(recScroll), recordsBox_);
+    gtk_box_pack_start(GTK_BOX(recCard), recScroll, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(page), recCard, FALSE, FALSE, 0);
 
-        GtkWidget* dLbl = gtk_label_new("");
-        gtk_widget_set_halign(dLbl, GTK_ALIGN_START);
-        gtk_style_context_add_class(gtk_widget_get_style_context(dLbl), "wpm-row-label");
-        gtk_box_pack_start(GTK_BOX(row), dLbl, TRUE, TRUE, 0);
+    // Row 3: Activity Graph BELOW daily records (selectable Daily / Weekly / Monthly + Words / Chars)
+    GtkWidget* chartCard = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_style_context_add_class(gtk_widget_get_style_context(chartCard), "wpm-card");
 
-        GtkWidget* cLbl = gtk_label_new("");
-        gtk_widget_set_halign(cLbl, GTK_ALIGN_END);
-        gtk_style_context_add_class(
-            gtk_widget_get_style_context(cLbl),
-            i == 0 ? "wpm-hist-val-today" : "wpm-hist-val"
+    GtkWidget* chartHead = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    GtkWidget* chartTitle = gtk_label_new("Activity");
+    gtk_widget_set_halign(chartTitle, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(chartTitle), "wpm-card-title");
+    gtk_box_pack_start(GTK_BOX(chartHead), chartTitle, FALSE, FALSE, 0);
+
+    chartReadoutLbl_ = gtk_label_new("Last 30 days");
+    gtk_widget_set_halign(chartReadoutLbl_, GTK_ALIGN_START);
+    gtk_label_set_ellipsize(GTK_LABEL(chartReadoutLbl_), PANGO_ELLIPSIZE_END);
+    gtk_style_context_add_class(gtk_widget_get_style_context(chartReadoutLbl_), "wpm-row-val");
+    gtk_box_pack_start(GTK_BOX(chartHead), chartReadoutLbl_, TRUE, TRUE, 4);
+
+    // Metric buttons: Words | Chars
+    const char* metricLabels[2] = {"Words", "Chars"};
+    for (int i = 0; i < 2; ++i) {
+        GtkWidget* b = gtk_button_new_with_label(metricLabels[i]);
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "wpm-seg-btn");
+        if (i == 0) gtk_style_context_add_class(gtk_widget_get_style_context(b), "active");
+        statsMetricBtns_[i] = b;
+        auto* cb = ownCallback(std::function<void()>([this, idx = i]() {
+            statsChartShowChars_ = (idx == 1);
+            for (int j = 0; j < 2; ++j) {
+                GtkStyleContext* sc = gtk_widget_get_style_context(statsMetricBtns_[j]);
+                if (j == idx) gtk_style_context_add_class(sc, "active");
+                else gtk_style_context_remove_class(sc, "active");
+            }
+            refreshStatsUi(true);
+        }));
+        g_signal_connect(
+            b, "clicked",
+            G_CALLBACK(+[](GtkButton*, gpointer d) {
+                static_cast<TypedCallback<std::function<void()>>*>(d)->fn();
+            }),
+            cb
         );
-        gtk_box_pack_start(GTK_BOX(row), cLbl, FALSE, FALSE, 0);
-
-        gtk_widget_show(dLbl);
-        gtk_widget_show(cLbl);
-        histRows_[i] = row;
-        histDateLbls_[i] = dLbl;
-        histCountLbls_[i] = cLbl;
-        gtk_box_pack_start(GTK_BOX(histCard), row, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(chartHead), b, FALSE, FALSE, 0);
     }
 
-    gtk_box_pack_start(GTK_BOX(page), histCard, FALSE, FALSE, 0);
+    // Range buttons: Daily | Weekly | Monthly (default Monthly)
+    const char* rangeLabels[3] = {"Daily", "Weekly", "Monthly"};
+    for (int i = 0; i < 3; ++i) {
+        GtkWidget* b = gtk_button_new_with_label(rangeLabels[i]);
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "wpm-seg-btn");
+        if (i == static_cast<int>(statsRange_)) gtk_style_context_add_class(gtk_widget_get_style_context(b), "active");
+        statsRangeBtns_[i] = b;
+        auto* cb = ownCallback(std::function<void()>([this, idx = i]() {
+            statsRange_ = static_cast<StatsRange>(idx);
+            chartHoverIdx_ = -1;
+            for (int j = 0; j < 3; ++j) {
+                GtkStyleContext* sc = gtk_widget_get_style_context(statsRangeBtns_[j]);
+                if (j == idx) gtk_style_context_add_class(sc, "active");
+                else gtk_style_context_remove_class(sc, "active");
+            }
+            refreshStatsUi(true);
+        }));
+        g_signal_connect(
+            b, "clicked",
+            G_CALLBACK(+[](GtkButton*, gpointer d) {
+                static_cast<TypedCallback<std::function<void()>>*>(d)->fn();
+            }),
+            cb
+        );
+        gtk_box_pack_start(GTK_BOX(chartHead), b, FALSE, FALSE, 0);
+    }
+    gtk_box_pack_start(GTK_BOX(chartCard), chartHead, FALSE, FALSE, 0);
+
+    statsChartArea_ = gtk_drawing_area_new();
+    gtk_widget_set_size_request(statsChartArea_, -1, 168);
+    gtk_widget_add_events(statsChartArea_, GDK_POINTER_MOTION_MASK | GDK_LEAVE_NOTIFY_MASK);
+    g_signal_connect(
+        statsChartArea_,
+        "draw",
+        G_CALLBACK(+[](GtkWidget* w, cairo_t* cr, gpointer data) -> gboolean {
+            auto* self = static_cast<SettingsWindow*>(data);
+            self->drawStatsChart(cr, gtk_widget_get_allocated_width(w), gtk_widget_get_allocated_height(w));
+            return TRUE;
+        }),
+        this
+    );
+    g_signal_connect(
+        statsChartArea_,
+        "motion-notify-event",
+        G_CALLBACK(+[](GtkWidget*, GdkEventMotion* ev, gpointer data) -> gboolean {
+            static_cast<SettingsWindow*>(data)->updateStatsChartHover(ev->x, ev->y);
+            return FALSE;
+        }),
+        this
+    );
+    g_signal_connect(
+        statsChartArea_,
+        "leave-notify-event",
+        G_CALLBACK(+[](GtkWidget*, GdkEventCrossing*, gpointer data) -> gboolean {
+            static_cast<SettingsWindow*>(data)->updateStatsChartHover(-1.0, -1.0);
+            return FALSE;
+        }),
+        this
+    );
+    gtk_box_pack_start(GTK_BOX(chartCard), statsChartArea_, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(page), chartCard, FALSE, FALSE, 0);
+
     return page;
+}
+
+void SettingsWindow::updateStatsChartHover(double mx, double my) {
+    if (!statsChartArea_) return;
+    const int width = gtk_widget_get_allocated_width(statsChartArea_);
+    const int height = gtk_widget_get_allocated_height(statsChartArea_);
+    const double pLeft = 6.0;
+    const double pRight = std::max(20.0, static_cast<double>(width) - 44.0);
+    const double pBottom = std::max(20.0, static_cast<double>(height) - 22.0);
+    int idx = -1;
+    if (!chartPoints_.empty() && mx >= pLeft && mx <= pRight && my >= 0.0 && my <= pBottom + 4.0) {
+        double slotW = (pRight - pLeft) / static_cast<double>(chartPoints_.size());
+        int cand = static_cast<int>(std::floor((mx - pLeft) / slotW));
+        if (cand >= 0 && cand < static_cast<int>(chartPoints_.size())) idx = cand;
+    }
+    if (idx != chartHoverIdx_) {
+        chartHoverIdx_ = idx;
+        gtk_widget_queue_draw(statsChartArea_);
+        if (chartReadoutLbl_) {
+            if (idx >= 0) {
+                const auto& p = chartPoints_[static_cast<size_t>(idx)];
+                std::string txt = p.detailLabel + " · " + DailyStats::formatCount(p.words) + " w · " + DailyStats::formatCount(p.chars) + " ch";
+                gtk_label_set_text(GTK_LABEL(chartReadoutLbl_), txt.c_str());
+            } else {
+                const char* sub = (statsRange_ == StatsRange::Daily)
+                    ? "Today by hour"
+                    : (statsRange_ == StatsRange::Weekly ? "Last 7 days" : "Last 30 days");
+                gtk_label_set_text(GTK_LABEL(chartReadoutLbl_), sub);
+            }
+        }
+    }
+}
+
+void SettingsWindow::drawStatsChart(cairo_t* cr, int width, int height) {
+    const double w = static_cast<double>(width);
+    const double h = static_cast<double>(height);
+    const double pLeft = 6.0;
+    const double pRight = std::max(24.0, w - 44.0);
+    const double pTop = 10.0;
+    const double pBottom = std::max(24.0, h - 22.0);
+    const double pW = std::max(10.0, pRight - pLeft);
+    const double pH = std::max(10.0, pBottom - pTop);
+
+    cairo_set_source_rgb(cr, 25 / 255.0, 25 / 255.0, 27 / 255.0);
+    cairo_rectangle(cr, 0, 0, w, h);
+    cairo_fill(cr);
+
+    int64_t rawMax = 0;
+    for (const auto& p : chartPoints_) {
+        int64_t v = statsChartShowChars_ ? p.chars : p.words;
+        if (v > rawMax) rawMax = v;
+    }
+    int64_t ceilVal = 10;
+    if (rawMax > 10) {
+        double exp10 = std::pow(10.0, std::floor(std::log10(static_cast<double>(rawMax))));
+        double frac = static_cast<double>(rawMax) / exp10;
+        double nice = (frac <= 1.0) ? 1.0 : (frac <= 2.0 ? 2.0 : (frac <= 5.0 ? 5.0 : 10.0));
+        ceilVal = std::max<int64_t>(10, static_cast<int64_t>(std::ceil(nice * exp10)));
+    }
+
+    const double midY = pTop + pH * 0.5;
+    cairo_set_line_width(cr, 1.0);
+    cairo_set_source_rgba(cr, 237 / 255.0, 237 / 255.0, 237 / 255.0, 0.06);
+    cairo_move_to(cr, pLeft, pTop + 0.5);
+    cairo_line_to(cr, pRight, pTop + 0.5);
+    cairo_move_to(cr, pLeft, midY + 0.5);
+    cairo_line_to(cr, pRight, midY + 0.5);
+    cairo_stroke(cr);
+
+    cairo_set_source_rgba(cr, 237 / 255.0, 237 / 255.0, 237 / 255.0, 0.10);
+    cairo_move_to(cr, pLeft, pBottom + 0.5);
+    cairo_line_to(cr, pRight, pBottom + 0.5);
+    cairo_stroke(cr);
+
+    PangoLayout* lay = pango_cairo_create_layout(cr);
+    PangoFontDescription* fd = pango_font_description_from_string("Monospace 8");
+    pango_layout_set_font_description(lay, fd);
+
+    auto drawAxisText = [&](const std::string& txt, double x, double y, double boxW, bool alignRight, bool bright) {
+        pango_layout_set_text(lay, txt.c_str(), -1);
+        int tw = 0, th = 0;
+        pango_layout_get_pixel_size(lay, &tw, &th);
+        double dx = alignRight ? (x + boxW - tw) : (x + (boxW - tw) * 0.5);
+        double dy = y - th * 0.5;
+        if (bright) cairo_set_source_rgb(cr, 161 / 255.0, 161 / 255.0, 166 / 255.0);
+        else cairo_set_source_rgb(cr, 133 / 255.0, 133 / 255.0, 139 / 255.0);
+        cairo_move_to(cr, dx, dy);
+        pango_cairo_show_layout(cr, lay);
+    };
+
+    drawAxisText(DailyStats::formatCompact(ceilVal), pRight + 2.0, pTop, 40.0, true, false);
+    drawAxisText(DailyStats::formatCompact(ceilVal / 2), pRight + 2.0, midY, 40.0, true, false);
+    drawAxisText("0", pRight + 2.0, pBottom, 40.0, true, false);
+
+    const int n = static_cast<int>(chartPoints_.size());
+    if (n > 0) {
+        const double slotW = pW / static_cast<double>(n);
+        const double gap = (n <= 7) ? 14.0 : (n <= 24 ? 4.0 : 3.0);
+        const double barW = std::clamp(slotW - gap, 3.0, 34.0);
+        const double pi = 3.14159265358979323846;
+
+        for (int i = 0; i < n; ++i) {
+            const auto& pt = chartPoints_[static_cast<size_t>(i)];
+            const double slotX = pLeft + i * slotW;
+            const double bx = slotX + (slotW - barW) * 0.5;
+
+            if (i == chartHoverIdx_) {
+                cairo_set_source_rgba(cr, 226 / 255.0, 164 / 255.0, 77 / 255.0, 0.08);
+                cairo_rectangle(cr, slotX + 1.0, pTop, std::max(2.0, slotW - 2.0), pH);
+                cairo_fill(cr);
+            }
+
+            const int64_t v = statsChartShowChars_ ? pt.chars : pt.words;
+            if (v <= 0) {
+                cairo_set_source_rgba(cr, 237 / 255.0, 237 / 255.0, 237 / 255.0, 0.10);
+                cairo_rectangle(cr, bx, pBottom - 2.0, barW, 2.0);
+                cairo_fill(cr);
+            } else {
+                const double bh = std::max(3.0, (static_cast<double>(v) / static_cast<double>(ceilVal)) * (pH - 2.0));
+                const double by = pBottom - bh;
+                const double r = std::min({3.5, barW * 0.4, bh * 0.4});
+                cairo_new_sub_path(cr);
+                cairo_arc(cr, bx + barW - r, by + r, r, -pi * 0.5, 0.0);
+                cairo_arc(cr, bx + barW - r, by + bh - r, r, 0.0, pi * 0.5);
+                cairo_arc(cr, bx + r, by + bh - r, r, pi * 0.5, pi);
+                cairo_arc(cr, bx + r, by + r, r, pi, pi * 1.5);
+                cairo_close_path(cr);
+                if (i == chartHoverIdx_) cairo_set_source_rgb(cr, 244 / 255.0, 196 / 255.0, 114 / 255.0);
+                else if (pt.isCurrent) cairo_set_source_rgb(cr, 226 / 255.0, 164 / 255.0, 77 / 255.0);
+                else cairo_set_source_rgba(cr, 226 / 255.0, 164 / 255.0, 77 / 255.0, 0.58);
+                cairo_fill(cr);
+            }
+
+            bool drawTick = false;
+            if (statsRange_ == StatsRange::Weekly) drawTick = true;
+            else if (statsRange_ == StatsRange::Daily) drawTick = (i == 0 || i == 6 || i == 12 || i == 18 || i == 23);
+            else drawTick = (i == 0 || i == 9 || i == 19 || i == n - 1);
+
+            if (drawTick) {
+                const double cx = pLeft + (i + 0.5) * slotW;
+                const double lw = (statsRange_ == StatsRange::Monthly) ? 46.0 : 38.0;
+                const double lx = std::clamp(cx - lw * 0.5, pLeft, std::max(pLeft, pRight - lw));
+                drawAxisText(pt.label, lx, pBottom + 12.0, lw, false, pt.isCurrent);
+            }
+        }
+    }
+
+    pango_font_description_free(fd);
+    g_object_unref(lay);
 }
 
 void SettingsWindow::refreshStatsUi(bool force) {
@@ -1655,33 +1919,86 @@ void SettingsWindow::refreshStatsUi(bool force) {
     lastRenderedStatsChars_ = t.chars;
     lastRenderedStatsWords_ = t.words;
 
-    DailyStatEntry y = stats_.yesterday();
-    gtk_label_set_text(GTK_LABEL(todayWordsValLbl_), DailyStats::formatCount(t.words).c_str());
-    std::string wSub = (y.words > 0)
-        ? ("vs " + DailyStats::formatCount(y.words) + " yesterday")
-        : DailyStats::formatFriendlyDate(t.dateKey);
-    gtk_label_set_text(GTK_LABEL(todayWordsSubLbl_), wSub.c_str());
+    int64_t totWords = 0, totChars = 0;
+    int activeDays = 0;
+    stats_.rangeTotals(statsRange_, totWords, totChars, activeDays);
 
-    gtk_label_set_text(GTK_LABEL(todayCharsValLbl_), DailyStats::formatCount(t.chars).c_str());
-    if (t.words > 0) {
-        double avg = static_cast<double>(t.chars) / static_cast<double>(t.words);
-        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), fmtDec(avg, 1, " chars per word").c_str());
+    if (statsRange_ == StatsRange::Daily) {
+        if (wordsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(wordsCardTitleLbl_), "Words today");
+        if (charsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(charsCardTitleLbl_), "Characters today");
+        DailyStatEntry y = stats_.yesterday();
+        std::string wSub = (y.words > 0)
+            ? ("vs " + DailyStats::formatCount(y.words) + " yesterday")
+            : DailyStats::formatFriendlyDate(t.dateKey);
+        gtk_label_set_text(GTK_LABEL(todayWordsSubLbl_), wSub.c_str());
+    } else if (statsRange_ == StatsRange::Weekly) {
+        if (wordsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(wordsCardTitleLbl_), "Words · 7 days");
+        if (charsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(charsCardTitleLbl_), "Characters · 7 days");
+        int64_t avgDay = activeDays > 0 ? (totWords / activeDays) : 0;
+        std::string wSub = activeDays > 0
+            ? (DailyStats::formatCount(avgDay) + "/day across " + std::to_string(activeDays) + (activeDays == 1 ? " active day" : " active days"))
+            : "Last 7 calendar days";
+        gtk_label_set_text(GTK_LABEL(todayWordsSubLbl_), wSub.c_str());
     } else {
-        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), "Counts only text fields · zero logging");
+        if (wordsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(wordsCardTitleLbl_), "Words · 30 days");
+        if (charsCardTitleLbl_) gtk_label_set_text(GTK_LABEL(charsCardTitleLbl_), "Characters · 30 days");
+        int64_t avgDay = activeDays > 0 ? (totWords / activeDays) : 0;
+        std::string wSub = activeDays > 0
+            ? (DailyStats::formatCount(avgDay) + "/day across " + std::to_string(activeDays) + (activeDays == 1 ? " active day" : " active days"))
+            : "Last 30 calendar days";
+        gtk_label_set_text(GTK_LABEL(todayWordsSubLbl_), wSub.c_str());
     }
 
-    auto recent = stats_.recentDays(7);
-    for (int i = 0; i < 7; ++i) {
-        if (!histRows_[i]) continue;
-        if (i < static_cast<int>(recent.size())) {
-            const auto& d = recent[static_cast<size_t>(i)];
-            gtk_label_set_text(GTK_LABEL(histDateLbls_[i]), DailyStats::formatFriendlyDate(d.dateKey).c_str());
-            std::string counts = DailyStats::formatCount(d.words) + " words  ·  " + DailyStats::formatCount(d.chars) + " chars";
-            gtk_label_set_text(GTK_LABEL(histCountLbls_[i]), counts.c_str());
-            gtk_widget_show(histRows_[i]);
-        } else {
-            gtk_widget_hide(histRows_[i]);
+    gtk_label_set_text(GTK_LABEL(todayWordsValLbl_), DailyStats::formatCount(totWords).c_str());
+    gtk_label_set_text(GTK_LABEL(todayCharsValLbl_), DailyStats::formatCount(totChars).c_str());
+    if (totWords > 0) {
+        double avg = static_cast<double>(totChars) / static_cast<double>(totWords);
+        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), fmtDec(avg, 1, " chars per word").c_str());
+    } else {
+        gtk_label_set_text(GTK_LABEL(todayCharsSubLbl_), "Text fields only · zero logging");
+    }
+
+    // Rebuild scrollable daily records list cleanly
+    if (recordsBox_) {
+        GList* children = gtk_container_get_children(GTK_CONTAINER(recordsBox_));
+        for (GList* it = children; it != nullptr; it = it->next) {
+            gtk_widget_destroy(GTK_WIDGET(it->data));
         }
+        g_list_free(children);
+
+        auto records = stats_.recordsForRange(statsRange_);
+        for (size_t i = 0; i < records.size(); ++i) {
+            const auto& d = records[i];
+            GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+            if (i > 0) {
+                gtk_style_context_add_class(gtk_widget_get_style_context(row), "wpm-hist-row");
+            }
+            GtkWidget* dLbl = gtk_label_new(DailyStats::formatFriendlyDate(d.dateKey).c_str());
+            gtk_widget_set_halign(dLbl, GTK_ALIGN_START);
+            gtk_style_context_add_class(gtk_widget_get_style_context(dLbl), "wpm-row-label");
+            gtk_box_pack_start(GTK_BOX(row), dLbl, TRUE, TRUE, 0);
+
+            std::string counts = DailyStats::formatCount(d.words) + " words  ·  " + DailyStats::formatCount(d.chars) + " chars";
+            GtkWidget* cLbl = gtk_label_new(counts.c_str());
+            gtk_widget_set_halign(cLbl, GTK_ALIGN_END);
+            gtk_style_context_add_class(
+                gtk_widget_get_style_context(cLbl),
+                i == 0 ? "wpm-hist-val-today" : "wpm-hist-val"
+            );
+            gtk_box_pack_start(GTK_BOX(row), cLbl, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(recordsBox_), row, FALSE, FALSE, 0);
+        }
+        gtk_widget_show_all(recordsBox_);
+    }
+
+    chartPoints_ = stats_.series(statsRange_);
+    if (chartHoverIdx_ >= static_cast<int>(chartPoints_.size())) chartHoverIdx_ = -1;
+    if (statsChartArea_) gtk_widget_queue_draw(statsChartArea_);
+    if (chartReadoutLbl_ && force && chartHoverIdx_ < 0) {
+        const char* sub = (statsRange_ == StatsRange::Daily)
+            ? "Today by hour"
+            : (statsRange_ == StatsRange::Weekly ? "Last 7 days" : "Last 30 days");
+        gtk_label_set_text(GTK_LABEL(chartReadoutLbl_), sub);
     }
 }
 

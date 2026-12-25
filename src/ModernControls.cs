@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -1413,6 +1414,302 @@ namespace LiveWPM
                 g.DrawString(PartOne, Font, b1, 0f, y, sf);
                 g.DrawString(PartTwo, Font, b2, s1.Width + 0.5f, y, sf);
             }
+        }
+    }
+
+    /// <summary>
+    /// Smooth owner-drawn scrollable daily records table (no harsh light Win32 scrollbars).
+    /// Displays daily calendar records of words and characters typed with hairline dividers.
+    /// </summary>
+    internal sealed class DailyRecordsListControl : Control
+    {
+        private const int RowH = 26;
+        private List<DailyStatEntry> _entries = new List<DailyStatEntry>();
+        private int _scrollOffset = 0;
+        private readonly Font _dateFont = new Font("Segoe UI", 8.8f);
+        private readonly Font _countFont = new Font("Consolas", 8.8f);
+
+        public DailyRecordsListControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = UiPalette.Surface;
+        }
+
+        public void SetEntries(List<DailyStatEntry> entries)
+        {
+            _entries = entries ?? new List<DailyStatEntry>();
+            ClampScroll();
+            Invalidate();
+        }
+
+        private void ClampScroll()
+        {
+            int vis = Math.Max(1, Height / RowH);
+            int maxScroll = Math.Max(0, _entries.Count - vis);
+            if (_scrollOffset < 0) _scrollOffset = 0;
+            if (_scrollOffset > maxScroll) _scrollOffset = maxScroll;
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            _scrollOffset += (e.Delta > 0 ? -2 : 2);
+            ClampScroll();
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.Clear(UiPalette.Surface);
+
+            if (_entries.Count == 0)
+            {
+                using (var tb = new SolidBrush(UiPalette.TextMuted))
+                using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                    g.DrawString("Start typing to record daily stats", _dateFont, tb, ClientRectangle, sf);
+                return;
+            }
+
+            int vis = Math.Max(1, Height / RowH);
+            bool hasScroll = _entries.Count > vis;
+            int rightPad = hasScroll ? 14 : 4;
+            int end = Math.Min(_entries.Count, _scrollOffset + vis + 1);
+
+            using (var divPen = new Pen(UiPalette.HairlineSoft, 1f))
+            using (var sfLeft = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+            using (var sfRight = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
+            {
+                for (int i = _scrollOffset; i < end; i++)
+                {
+                    int rowTop = (i - _scrollOffset) * RowH;
+                    if (rowTop >= Height) break;
+
+                    if (i > _scrollOffset)
+                    {
+                        g.DrawLine(divPen, 4, rowTop, Width - rightPad, rowTop);
+                    }
+
+                    DailyStatEntry d = _entries[i];
+                    bool isToday = (i == 0);
+                    string dateLabel = DailyStats.FormatFriendlyDate(d.DateKey);
+                    string countLabel = string.Format("{0:N0} words  ·  {1:N0} chars", d.Words, d.Chars);
+
+                    using (var lb = new SolidBrush(isToday ? UiPalette.TextPrimary : UiPalette.TextSecondary))
+                        g.DrawString(dateLabel, _dateFont, lb, new RectangleF(4f, rowTop, 210f, RowH), sfLeft);
+
+                    using (var cb = new SolidBrush(isToday ? UiPalette.Accent : UiPalette.TextSecondary))
+                        g.DrawString(countLabel, _countFont, cb, new RectangleF(214f, rowTop, Width - 214f - rightPad, RowH), sfRight);
+                }
+            }
+
+            if (hasScroll)
+            {
+                float thumbH = Math.Max(20f, (vis / (float)_entries.Count) * (Height - 6f));
+                float maxScroll = Math.Max(1f, _entries.Count - vis);
+                float thumbY = 3f + (_scrollOffset / maxScroll) * (Height - 6f - thumbH);
+                var tr = new RectangleF(Width - 6f, thumbY, 3.5f, thumbH);
+                using (GraphicsPath tp = PillOverlay.CreateRoundedRectPath(tr, 1.75f))
+                using (var tb = new SolidBrush(Color.FromArgb(72, 72, 78)))
+                    g.FillPath(tb, tp);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _dateFont.Dispose();
+                _countFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// Precision graphite + warm brass vector bar graph for Daily (24h), Weekly (7d), and Monthly (30d)
+    /// word/character typing activity with interactive hover inspection.
+    /// </summary>
+    internal sealed class StatsChartControl : Control
+    {
+        private List<StatsBarPoint> _points = new List<StatsBarPoint>();
+        private StatsRange _range = StatsRange.Monthly;
+        private bool _showChars = false;
+        private int _hoveredIndex = -1;
+        private readonly Font _axisFont = new Font("Consolas", 7.6f);
+
+        public event Action<StatsBarPoint?> HoverChanged;
+
+        public StatsChartControl()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = UiPalette.Surface;
+        }
+
+        public void SetData(List<StatsBarPoint> points, StatsRange range, bool showChars)
+        {
+            _points = points ?? new List<StatsBarPoint>();
+            _range = range;
+            _showChars = showChars;
+            if (_hoveredIndex >= _points.Count) _hoveredIndex = -1;
+            Invalidate();
+        }
+
+        private float PlotLeft { get { return 8f; } }
+        private float PlotRight { get { return Width - 42f; } }
+        private float PlotTop { get { return 10f; } }
+        private float PlotBottom { get { return Height - 22f; } }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int idx = -1;
+            float plotW = PlotRight - PlotLeft;
+            if (_points.Count > 0 && plotW > 8f && e.X >= PlotLeft && e.X <= PlotRight && e.Y >= 0 && e.Y <= PlotBottom + 4)
+            {
+                float slotW = plotW / _points.Count;
+                idx = (int)((e.X - PlotLeft) / slotW);
+                if (idx < 0 || idx >= _points.Count) idx = -1;
+            }
+            if (idx != _hoveredIndex)
+            {
+                _hoveredIndex = idx;
+                Invalidate();
+                Action<StatsBarPoint?> h = HoverChanged;
+                if (h != null) h(idx >= 0 ? (StatsBarPoint?)_points[idx] : null);
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hoveredIndex != -1)
+            {
+                _hoveredIndex = -1;
+                Invalidate();
+                Action<StatsBarPoint?> h = HoverChanged;
+                if (h != null) h(null);
+            }
+        }
+
+        private static long NiceCeiling(long maxVal)
+        {
+            if (maxVal <= 10) return 10;
+            double exp = Math.Pow(10.0, Math.Floor(Math.Log10(maxVal)));
+            double frac = maxVal / exp;
+            double nice = frac <= 1.0 ? 1.0 : (frac <= 2.0 ? 2.0 : (frac <= 5.0 ? 5.0 : 10.0));
+            return Math.Max(10L, (long)Math.Ceiling(nice * exp));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.Clear(UiPalette.Surface);
+
+            float pLeft = PlotLeft;
+            float pRight = PlotRight;
+            float pTop = PlotTop;
+            float pBottom = PlotBottom;
+            float pW = Math.Max(10f, pRight - pLeft);
+            float pH = Math.Max(10f, pBottom - pTop);
+
+            long rawMax = 0;
+            for (int i = 0; i < _points.Count; i++)
+            {
+                long v = _showChars ? _points[i].Chars : _points[i].Words;
+                if (v > rawMax) rawMax = v;
+            }
+            long ceilVal = NiceCeiling(rawMax);
+
+            // 3 quiet horizontal hairline gridlines (top / mid / baseline) + right Y-axis labels
+            using (var gridPen = new Pen(UiPalette.HairlineSoft, 1f))
+            using (var basePen = new Pen(UiPalette.Hairline, 1f))
+            using (var axisBrush = new SolidBrush(UiPalette.TextMuted))
+            using (var sfRight = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
+            {
+                float midY = pTop + pH * 0.5f;
+                g.DrawLine(gridPen, pLeft, pTop, pRight, pTop);
+                g.DrawLine(gridPen, pLeft, midY, pRight, midY);
+                g.DrawLine(basePen, pLeft, pBottom, pRight, pBottom);
+
+                g.DrawString(DailyStats.FormatCompact(ceilVal), _axisFont, axisBrush, new RectangleF(pRight + 2f, pTop - 7f, 38f, 14f), sfRight);
+                g.DrawString(DailyStats.FormatCompact(ceilVal / 2), _axisFont, axisBrush, new RectangleF(pRight + 2f, midY - 7f, 38f, 14f), sfRight);
+                g.DrawString("0", _axisFont, axisBrush, new RectangleF(pRight + 2f, pBottom - 7f, 38f, 14f), sfRight);
+            }
+
+            if (_points.Count == 0) return;
+
+            int n = _points.Count;
+            float slotW = pW / n;
+            float gap = (n <= 7) ? 14f : (n <= 24 ? 4f : 3f);
+            float barW = Math.Max(3f, Math.Min(34f, slotW - gap));
+
+            using (var hoverBg = new SolidBrush(Color.FromArgb(16, 226, 164, 77)))
+            using (var barActive = new SolidBrush(UiPalette.Accent))
+            using (var barHover = new SolidBrush(UiPalette.AccentHover))
+            using (var barNormal = new SolidBrush(Color.FromArgb(150, 226, 164, 77)))
+            using (var barEmpty = new SolidBrush(Color.FromArgb(24, 237, 237, 237)))
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    float slotX = pLeft + i * slotW;
+                    float bx = slotX + (slotW - barW) * 0.5f;
+
+                    if (i == _hoveredIndex)
+                    {
+                        g.FillRectangle(hoverBg, slotX + 1f, pTop, Math.Max(2f, slotW - 2f), pH);
+                    }
+
+                    long v = _showChars ? _points[i].Chars : _points[i].Words;
+                    if (v <= 0)
+                    {
+                        g.FillRectangle(barEmpty, bx, pBottom - 2f, barW, 2f);
+                    }
+                    else
+                    {
+                        float bh = Math.Max(3f, (float)((v / (double)ceilVal) * (pH - 2f)));
+                        float by = pBottom - bh;
+                        var br = new RectangleF(bx, by, barW, bh);
+                        float rad = Math.Min(3.5f, Math.Min(barW * 0.4f, bh * 0.4f));
+                        Brush fill = (i == _hoveredIndex) ? barHover : (_points[i].IsCurrent ? barActive : barNormal);
+                        using (GraphicsPath bp = PillOverlay.CreateRoundedRectPath(br, rad))
+                            g.FillPath(fill, bp);
+                    }
+                }
+            }
+
+            // X-axis labels spaced cleanly with zero overlap
+            using (var axisBrush = new SolidBrush(UiPalette.TextMuted))
+            using (var todayBrush = new SolidBrush(UiPalette.TextSecondary))
+            using (var sfCenter = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    bool drawTick = false;
+                    if (_range == StatsRange.Weekly)
+                        drawTick = true;
+                    else if (_range == StatsRange.Daily)
+                        drawTick = (i == 0 || i == 6 || i == 12 || i == 18 || i == 23);
+                    else
+                        drawTick = (i == 0 || i == 9 || i == 19 || i == n - 1);
+
+                    if (!drawTick) continue;
+                    float cx = pLeft + (i + 0.5f) * slotW;
+                    float lw = (_range == StatsRange.Monthly) ? 46f : 38f;
+                    float lx = Math.Max(pLeft, Math.Min(pRight - lw, cx - lw * 0.5f));
+                    g.DrawString(_points[i].Label, _axisFont, _points[i].IsCurrent ? todayBrush : axisBrush, new RectangleF(lx, pBottom + 4f, lw, 16f), sfCenter);
+                }
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _axisFont.Dispose();
+            base.Dispose(disposing);
         }
     }
 }

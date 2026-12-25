@@ -1326,3 +1326,276 @@ final class SocialIconButton: InteractiveView {
         ctx.restoreGState()
     }
 }
+
+/// Smooth scrollable owner-drawn daily records table for the Daily stats page.
+final class DailyRecordsListView: InteractiveView {
+    private let rowH: CGFloat = 26.0
+    private var entries: [DailyStatEntry] = []
+    private var scrollOffset: CGFloat = 0.0
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        showHandCursor = false
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        showHandCursor = false
+    }
+
+    func setEntries(_ list: [DailyStatEntry]) {
+        entries = list
+        clampScroll()
+        needsDisplay = true
+    }
+
+    private func clampScroll() {
+        let maxOffset = max(0.0, CGFloat(entries.count) * rowH - bounds.height)
+        scrollOffset = max(0.0, min(maxOffset, scrollOffset))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = event.hasPreciseScrollingDeltas ? -event.scrollingDeltaY : (-event.scrollingDeltaY * 14.0)
+        scrollOffset += delta
+        clampScroll()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+        ctx.setFillColor(UiPalette.surface.cgColor)
+        ctx.fill(bounds)
+
+        if entries.isEmpty {
+            UiDraw.drawText(
+                "Start typing to record daily stats",
+                in: bounds,
+                font: UiFonts.sans(11.8),
+                color: UiPalette.textMuted,
+                alignment: .center
+            )
+            return
+        }
+
+        let totalH = CGFloat(entries.count) * rowH
+        let hasScroll = totalH > bounds.height + 1.0
+        let rightPad: CGFloat = hasScroll ? 14.0 : 4.0
+
+        ctx.saveGState()
+        ctx.clip(to: bounds)
+
+        let firstIdx = max(0, Int(floor(scrollOffset / rowH)))
+        let lastIdx = min(entries.count - 1, Int(ceil((scrollOffset + bounds.height) / rowH)))
+
+        if firstIdx <= lastIdx {
+            for i in firstIdx...lastIdx {
+                let rowTop = CGFloat(i) * rowH - scrollOffset
+                if i > 0 {
+                    ctx.setStrokeColor(UiPalette.hairlineSoft.cgColor)
+                    ctx.setLineWidth(1.0)
+                    ctx.move(to: CGPoint(x: 4, y: rowTop + 0.5))
+                    ctx.addLine(to: CGPoint(x: bounds.width - rightPad, y: rowTop + 0.5))
+                    ctx.strokePath()
+                }
+                let d = entries[i]
+                let isToday = (i == 0)
+                let dateStr = DailyStats.formatFriendlyDate(d.dateKey)
+                let countStr = "\(DailyStats.formatCount(d.words)) words  ·  \(DailyStats.formatCount(d.chars)) chars"
+
+                UiDraw.drawText(
+                    dateStr,
+                    in: CGRect(x: 4, y: rowTop, width: 210, height: rowH),
+                    font: UiFonts.sans(11.8),
+                    color: isToday ? UiPalette.textPrimary : UiPalette.textSecondary,
+                    alignment: .left
+                )
+                UiDraw.drawText(
+                    countStr,
+                    in: CGRect(x: 214, y: rowTop, width: bounds.width - 214 - rightPad, height: rowH),
+                    font: UiFonts.mono(11.6),
+                    color: isToday ? UiPalette.accent : UiPalette.textSecondary,
+                    alignment: .right
+                )
+            }
+        }
+
+        if hasScroll {
+            let maxOff = max(1.0, totalH - bounds.height)
+            let thumbH = max(20.0, (bounds.height / totalH) * (bounds.height - 6.0))
+            let thumbY = 3.0 + (scrollOffset / maxOff) * (bounds.height - 6.0 - thumbH)
+            let thumbRect = CGRect(x: bounds.width - 6.0, y: thumbY, width: 3.5, height: thumbH)
+            UiDraw.fillAndStrokeRoundedRect(
+                in: ctx,
+                rect: thumbRect,
+                radius: 1.75,
+                fill: NSColor(srgbRed: 72/255, green: 72/255, blue: 78/255, alpha: 1)
+            )
+        }
+        ctx.restoreGState()
+    }
+}
+
+/// Precision Graphite + Warm Brass CoreGraphics bar chart for Daily (24h), Weekly (7d), and Monthly (30d).
+final class StatsChartView: InteractiveView {
+    private var points: [StatsBarPoint] = []
+    private var range: StatsRange = .monthly
+    private var showChars: Bool = false
+    private var hoveredIndex: Int = -1
+
+    var onHoverChanged: ((StatsBarPoint?) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        showHandCursor = false
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        showHandCursor = false
+    }
+
+    func setData(points: [StatsBarPoint], range: StatsRange, showChars: Bool) {
+        self.points = points
+        self.range = range
+        self.showChars = showChars
+        if hoveredIndex >= points.count { hoveredIndex = -1 }
+        needsDisplay = true
+    }
+
+    private var plotLeft: CGFloat { 8.0 }
+    private var plotRight: CGFloat { bounds.width - 42.0 }
+    private var plotTop: CGFloat { 10.0 }
+    private var plotBottom: CGFloat { bounds.height - 22.0 }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let loc = convert(event.locationInWindow, from: nil)
+        let pW = plotRight - plotLeft
+        var idx = -1
+        if !points.isEmpty && pW > 8 && loc.x >= plotLeft && loc.x <= plotRight && loc.y >= 0 && loc.y <= plotBottom + 4 {
+            let slotW = pW / CGFloat(points.count)
+            let candidate = Int(floor((loc.x - plotLeft) / slotW))
+            if candidate >= 0 && candidate < points.count { idx = candidate }
+        }
+        if idx != hoveredIndex {
+            hoveredIndex = idx
+            needsDisplay = true
+            onHoverChanged?(idx >= 0 ? points[idx] : nil)
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if hoveredIndex != -1 {
+            hoveredIndex = -1
+            needsDisplay = true
+            onHoverChanged?(nil)
+        }
+    }
+
+    private static func niceCeiling(_ maxVal: Int64) -> Int64 {
+        if maxVal <= 10 { return 10 }
+        let exp = pow(10.0, floor(log10(Double(maxVal))))
+        let frac = Double(maxVal) / exp
+        let nice: Double = frac <= 1.0 ? 1.0 : (frac <= 2.0 ? 2.0 : (frac <= 5.0 ? 5.0 : 10.0))
+        return max(10, Int64(ceil(nice * exp)))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldAntialias(true)
+        ctx.setFillColor(UiPalette.surface.cgColor)
+        ctx.fill(bounds)
+
+        let pLeft = plotLeft
+        let pRight = plotRight
+        let pTop = plotTop
+        let pBottom = plotBottom
+        let pW = max(10.0, pRight - pLeft)
+        let pH = max(10.0, pBottom - pTop)
+
+        var rawMax: Int64 = 0
+        for p in points {
+            let v = showChars ? p.chars : p.words
+            if v > rawMax { rawMax = v }
+        }
+        let ceilVal = Self.niceCeiling(rawMax)
+        let midY = pTop + pH * 0.5
+
+        // Gridlines & right Y-axis labels
+        ctx.setStrokeColor(UiPalette.hairlineSoft.cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.move(to: CGPoint(x: pLeft, y: pTop + 0.5))
+        ctx.addLine(to: CGPoint(x: pRight, y: pTop + 0.5))
+        ctx.move(to: CGPoint(x: pLeft, y: midY + 0.5))
+        ctx.addLine(to: CGPoint(x: pRight, y: midY + 0.5))
+        ctx.strokePath()
+
+        ctx.setStrokeColor(UiPalette.hairline.cgColor)
+        ctx.move(to: CGPoint(x: pLeft, y: pBottom + 0.5))
+        ctx.addLine(to: CGPoint(x: pRight, y: pBottom + 0.5))
+        ctx.strokePath()
+
+        let axisFont = UiFonts.mono(9.5)
+        UiDraw.drawText(DailyStats.formatCompact(ceilVal), in: CGRect(x: pRight + 2, y: pTop - 7, width: 38, height: 14), font: axisFont, color: UiPalette.textMuted, alignment: .right)
+        UiDraw.drawText(DailyStats.formatCompact(ceilVal / 2), in: CGRect(x: pRight + 2, y: midY - 7, width: 38, height: 14), font: axisFont, color: UiPalette.textMuted, alignment: .right)
+        UiDraw.drawText("0", in: CGRect(x: pRight + 2, y: pBottom - 7, width: 38, height: 14), font: axisFont, color: UiPalette.textMuted, alignment: .right)
+
+        guard !points.isEmpty else { return }
+
+        let n = points.count
+        let slotW = pW / CGFloat(n)
+        let gap: CGFloat = (n <= 7) ? 14.0 : (n <= 24 ? 4.0 : 3.0)
+        let barW = max(3.0, min(34.0, slotW - gap))
+
+        let barNormal = NSColor(srgbRed: 226/255, green: 164/255, blue: 77/255, alpha: 150/255)
+        let barEmpty = NSColor(srgbRed: 237/255, green: 237/255, blue: 237/255, alpha: 24/255)
+        let hoverBg = NSColor(srgbRed: 226/255, green: 164/255, blue: 77/255, alpha: 16/255)
+
+        for i in 0..<n {
+            let slotX = pLeft + CGFloat(i) * slotW
+            let bx = slotX + (slotW - barW) * 0.5
+
+            if i == hoveredIndex {
+                ctx.setFillColor(hoverBg.cgColor)
+                ctx.fill(CGRect(x: slotX + 1, y: pTop, width: max(2, slotW - 2), height: pH))
+            }
+
+            let v = showChars ? points[i].chars : points[i].words
+            if v <= 0 {
+                ctx.setFillColor(barEmpty.cgColor)
+                ctx.fill(CGRect(x: bx, y: pBottom - 2, width: barW, height: 2))
+            } else {
+                let bh = max(3.0, CGFloat(Double(v) / Double(ceilVal)) * (pH - 2.0))
+                let by = pBottom - bh
+                let br = CGRect(x: bx, y: by, width: barW, height: bh)
+                let rad = min(3.5, min(barW * 0.4, bh * 0.4))
+                let col = (i == hoveredIndex) ? UiPalette.accentHover : (points[i].isCurrent ? UiPalette.accent : barNormal)
+                UiDraw.fillAndStrokeRoundedRect(in: ctx, rect: br, radius: rad, fill: col)
+            }
+        }
+
+        for i in 0..<n {
+            let drawTick: Bool
+            switch range {
+            case .weekly: drawTick = true
+            case .daily: drawTick = (i == 0 || i == 6 || i == 12 || i == 18 || i == 23)
+            case .monthly: drawTick = (i == 0 || i == 9 || i == 19 || i == n - 1)
+            }
+            if !drawTick { continue }
+            let cx = pLeft + (CGFloat(i) + 0.5) * slotW
+            let lw: CGFloat = (range == .monthly) ? 46.0 : 38.0
+            let lx = max(pLeft, min(pRight - lw, cx - lw * 0.5))
+            UiDraw.drawText(
+                points[i].label,
+                in: CGRect(x: lx, y: pBottom + 4, width: lw, height: 16),
+                font: axisFont,
+                color: points[i].isCurrent ? UiPalette.textSecondary : UiPalette.textMuted,
+                alignment: .center
+            )
+        }
+    }
+}
