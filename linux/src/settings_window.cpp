@@ -569,14 +569,21 @@ GtkWidget* SettingsWindow::buildSidebar() {
     gtk_box_pack_start(GTK_BOX(actRow), resetBtn, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), actRow, FALSE, FALSE, 4);
 
-    // Creator card: Made by TashinsMotion + all 5 social links
+    // Creator card: Made by TashinsMotion + live version tag + all 5 social links
     GtkWidget* card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(card), "wpm-creator-card");
 
-    GtkWidget* cTitle = gtk_label_new("Made by TashinsMotion");
+    GtkWidget* cHead = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget* cTitle = gtk_label_new("TashinsMotion");
     gtk_widget_set_halign(cTitle, GTK_ALIGN_START);
     gtk_style_context_add_class(gtk_widget_get_style_context(cTitle), "wpm-creator-title");
-    gtk_box_pack_start(GTK_BOX(card), cTitle, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(cHead), cTitle, TRUE, TRUE, 0);
+
+    GtkWidget* cVer = gtk_label_new(AutoUpdater::currentVersionTag().c_str());
+    gtk_widget_set_halign(cVer, GTK_ALIGN_END);
+    gtk_style_context_add_class(gtk_widget_get_style_context(cVer), "wpm-row-val");
+    gtk_box_pack_start(GTK_BOX(cHead), cVer, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(card), cHead, FALSE, FALSE, 0);
 
     GtkWidget* cSub = gtk_label_new("linktr.ee/tashinsmotion");
     gtk_widget_set_halign(cSub, GTK_ALIGN_START);

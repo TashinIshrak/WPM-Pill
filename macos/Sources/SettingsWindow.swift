@@ -291,9 +291,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
 
         sidebar.addSubview(UiDraw.makeLabel(
             Self.brandName,
-            frame: NSRect(x: 20, y: winH - 156, width: 160, height: 16),
+            frame: NSRect(x: 20, y: winH - 156, width: 96, height: 16),
             font: UiFonts.sans(11.0),
             color: UiPalette.textMuted
+        ))
+
+        sidebar.addSubview(UiDraw.makeLabel(
+            AutoUpdater.currentVersionTag,
+            frame: NSRect(x: 112, y: winH - 156, width: 80, height: 16),
+            font: UiFonts.mono(10.5),
+            color: UiPalette.textMuted,
+            alignment: .right
         ))
 
         addSocialRow(to: sidebar, startX: 16, y: winH - 134, btnW: 32, btnH: 30, gap: 4)
