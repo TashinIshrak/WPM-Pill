@@ -1,8 +1,8 @@
 <div align="center">
-  <img src="assets/hero-banner.svg" alt="WPMPill — Live WPM Typing Speed Overlay for Windows, macOS, Linux, and Android by TashinsMotion" width="920" />
+  <img src="assets/launch-demo.webp" alt="WPM Pill — Autoplaying Launch Film showing live typing speed pill beside your cursor across Windows, macOS, Linux, and Android" width="920" />
 </div>
 
-<h1 align="center">WPMPill — Live WPM Typing Speed Overlay for Windows, macOS, Linux &amp; Android</h1>
+<h1 align="center">WPM Pill — Live WPM Typing Speed Overlay for Windows, macOS, Linux &amp; Android</h1>
 
 <p align="center">
   <strong>A free, lightweight native live WPM app that displays your real-time typing speed in a minimalist floating pill right beside your typing cursor — across every app on Windows, macOS, Linux &amp; Android.</strong>
