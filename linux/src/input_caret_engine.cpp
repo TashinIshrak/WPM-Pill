@@ -220,7 +220,7 @@ bool isEditableTextAccessible(AtspiAccessible* acc) {
         role == ATSPI_ROLE_TERMINAL ||
         role == ATSPI_ROLE_PASSWORD_TEXT ||
         role == ATSPI_ROLE_AUTOCOMPLETE ||
-        role == ATSPI_ROLE_SPIN_BOX) {
+        role == ATSPI_ROLE_SPIN_BUTTON) {
         return true;
     }
 

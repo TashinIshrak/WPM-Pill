@@ -39,7 +39,8 @@ jobs:
           echo "=== Shared library dependencies ==="
           ldd linux/build/wpmpill
           echo "=== Max required GLIBC version ==="
-          objdump -T linux/build/wpmpill | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5
+          GLIBC_VERS="$(objdump -T linux/build/wpmpill | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu || true)"
+          echo "$GLIBC_VERS" | tail -n 5
 
       - name: Package all 3 Linux variants (.AppImage, .deb, .tar.gz)
         run: |
@@ -118,7 +119,11 @@ jobs:
             # Start lightweight WM + AT-SPI2 bus (with IsEnabled initially false, matching KDE Plasma default)
             openbox &
             WM_PID=$!
-            /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
+            if [ -x /usr/libexec/at-spi-bus-launcher ]; then
+              /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
+            elif [ -x /usr/lib/at-spi2-core/at-spi-bus-launcher ]; then
+              /usr/lib/at-spi2-core/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
+            fi
             sleep 1
 
             echo "=== Launch WPMPill AppImage simulating KDE Plasma 6 Wayland session ==="
@@ -142,13 +147,12 @@ jobs:
             echo "Found WPM Pill window: $WIN_ID"
             test -n "$WIN_ID" || { echo "FAIL: WPM Pill window did not map!"; xwininfo -root -tree; cat /tmp/wpm_err.log; exit 1; }
 
-            # 3. Click into the Live Preview test box and type a real sentence
+            # 3. Click dead-center into the Live Preview test box and type a real sentence
             eval "$(xdotool getwindowgeometry --shell "$WIN_ID")"
-            # testEntry_ sits inside the Live Preview stage (~x+450, y+168 inside the 860x650 window)
-            xdotool mousemove --sync $((X + 460)) $((Y + 168)) click 1
+            xdotool mousemove --sync $((X + 520)) $((Y + 184)) click 1
             sleep 0.25
             xdotool type --delay 35 "testing live wpm pill floating on kde plasma"
-            sleep 0.2
+            sleep 0.25
 
             # 4. Verify PillOverlay popup window actually mapped on X11!
             TREE="$(xwininfo -root -tree)"
