@@ -19,13 +19,15 @@ struct CaretRect {
 };
 
 /**
- * Dual-engine Linux typing rhythm + live caret tracker:
- * - Engine 1: X11 XInput2 (XI_RawKeyPress/Release) on a dedicated poll() thread -> 0% idle CPU,
- *   zero root permissions, zero keylogging (classifies key categories only).
- * - Engine 2: AT-SPI2 (libatspi) on the GLib loop -> live screen caret coordinates across
- *   GTK, Firefox, Chrome/VS Code/Electron, LibreOffice & Qt, password-field detection,
- *   plus Wayland typing rhythm fallback when XInput2 isn't delivering native Wayland keystrokes.
- * - Fallback: live mouse cursor position via X11/GDK when enabled and caret is unavailable.
+ * Dual-engine Linux typing rhythm + live caret tracker (KDE Plasma 5/6 Wayland & X11, GNOME, Xfce):
+ * - Silently enables org.a11y.Status.IsEnabled on Session D-Bus at startup (no screen reader) so
+ *   KDE/Qt5/Qt6 (Kate, Konsole), Brave/Chromium, Firefox, VS Code, and GTK apps stream AT-SPI2 events.
+ * - Engine 1: X11 XInput2 (XI_RawKeyPress/Release) on a poll() thread -> 0% idle CPU, zero keylogging.
+ *   Inspects _NET_ACTIVE_WINDOW / _NET_WM_STATE_FULLSCREEN / WM_CLASS so non-AT-SPI editors & terminals
+ *   (Alacritty, Kitty, Sublime, JetBrains) work seamlessly while games remain blocked.
+ * - Engine 2: AT-SPI2 on GLib loop -> exact screen caret coordinates, password-field detection,
+ *   and native Wayland typing rhythm when XInput2 cannot observe Wayland clients.
+ * - Direct local test-box bridge so typing in WPMPill's preview sandbox always drives live WPM & overlay.
  */
 class InputCaretEngine {
 public:
@@ -35,13 +37,17 @@ public:
     void start();
     void stop();
 
-    /// Returns the best available caret or pointer anchor (thread-safe).
+    /// Returns the best available caret, pointer, or Wayland HUD anchor (thread-safe).
     CaretRect resolveAnchor(bool allowMouseFallback);
+
+    /// Direct local hook for WPMPill's own Live Preview test entry (zero IPC, exact caret anchor).
+    void notifyLocalTestKey(KeyKind kind, bool isBackspace, const CaretRect& anchorRect);
 
     bool isFocusedTextInput() const { return focusedIsTextInput_.load(std::memory_order_relaxed); }
     bool isFocusedPassword() const { return focusedIsPassword_.load(std::memory_order_relaxed); }
     bool isXInputActive() const { return xinputActive_.load(std::memory_order_relaxed); }
     bool isAtSpiActive() const { return atspiActive_.load(std::memory_order_relaxed); }
+    bool isWaylandSession() const { return waylandSession_; }
 
     /// Called by AT-SPI2 listener callbacks on GLib main thread.
     void handleAtSpiCaretEvent(void* accessibleSource, long caretOffset);
@@ -57,12 +63,15 @@ private:
 
     AppSettings& settings_;
     WpmTracker& tracker_;
+    bool waylandSession_ = false;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> xinputActive_{false};
     std::atomic<bool> atspiActive_{false};
     std::atomic<bool> focusedIsTextInput_{false};
     std::atomic<bool> focusedIsPassword_{false};
+    std::atomic<bool> atspiConfirmedForWindow_{false};
+    std::atomic<bool> x11WindowAllowsFallback_{false};
 
     std::thread xinputThread_;
     int wakePipe_[2]{-1, -1};

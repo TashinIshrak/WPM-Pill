@@ -1385,7 +1385,7 @@ namespace LiveWPM
     /// </summary>
     internal sealed class TwoToneWordmark : Control
     {
-        public string PartOne = "WPM";
+        public string PartOne = "WPM ";
         public string PartTwo = "Pill";
         public Color ColorOne = UiPalette.TextPrimary;
         public Color ColorTwo = UiPalette.Accent;

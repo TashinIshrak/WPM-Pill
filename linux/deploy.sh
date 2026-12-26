@@ -55,6 +55,9 @@ install -m 644 "$SCRIPT_DIR/wpmpill-icon.svg" "$APPDIR/usr/share/icons/hicolor/s
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+if [ -n "${DISPLAY:-}" ] && [ -z "${WPMPILL_NATIVE_WAYLAND:-}" ]; then
+    export GDK_BACKEND=x11
+fi
 exec "$HERE/usr/bin/wpmpill" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"

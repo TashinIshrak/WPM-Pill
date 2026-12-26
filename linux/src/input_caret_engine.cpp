@@ -2,20 +2,25 @@
 
 #include <algorithm>
 #include <atspi/atspi.h>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <gdk/gdk.h>
+#include <gio/gio.h>
 #include <poll.h>
+#include <string>
 #include <unistd.h>
 
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/keysym.h>
 
-// Avoid X11 macro pollution if anything else follows
+// Avoid X11 macro pollution
 #undef Above
 #undef Below
 #undef None
@@ -30,6 +35,136 @@ namespace {
 constexpr double kRepeatStaleSeconds = 1.05;
 constexpr double kExactCaretLockSeconds = 1.2;
 constexpr double kCaretFreshSeconds = 4.0;
+
+int ignoreX11Errors(Display*, XErrorEvent*) {
+    return 0;
+}
+
+std::string toLowerAscii(const char* s) {
+    if (!s) return "";
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return out;
+}
+
+bool containsAnyToken(const std::string& haystack, const char* const* tokens, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        if (haystack.find(tokens[i]) != std::string::npos) return true;
+    }
+    return false;
+}
+
+bool detectWaylandSession() {
+    const char* xdgType = std::getenv("XDG_SESSION_TYPE");
+    if (xdgType && toLowerAscii(xdgType) == "wayland") return true;
+    const char* wlDisp = std::getenv("WAYLAND_DISPLAY");
+    return wlDisp && wlDisp[0] != '\0';
+}
+
+/**
+ * Silently activates desktop AT-SPI2 (org.a11y.Status.IsEnabled = true) on Session D-Bus.
+ * On KDE Plasma 5/6 (Wayland & X11), Qt accessibility is disabled by default until IsEnabled=true;
+ * setting ONLY IsEnabled (never ScreenReaderEnabled) wakes Qt5/Qt6, Brave/Chromium, Firefox,
+ * VS Code, and GTK accessibility trees with zero screen-reader speech.
+ */
+void enableDesktopAccessibilityBus() {
+    GError* err = nullptr;
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+    if (err) {
+        g_clear_error(&err);
+        return;
+    }
+    if (!bus) return;
+
+    GVariant* res = g_dbus_connection_call_sync(
+        bus,
+        "org.a11y.Bus",
+        "/org/a11y/bus",
+        "org.freedesktop.DBus.Properties",
+        "Set",
+        g_variant_new("(ssv)", "org.a11y.Status", "IsEnabled", g_variant_new_boolean(TRUE)),
+        nullptr,
+        G_DBUS_CALL_FLAGS_NONE,
+        400,
+        nullptr,
+        &err
+    );
+    if (res) g_variant_unref(res);
+    if (err) g_clear_error(&err);
+    g_object_unref(bus);
+}
+
+/**
+ * Inspects the active X11 window to determine whether XInput2 fallback typing is safe when AT-SPI2
+ * has not reported a focus event for this window (e.g. Alacritty, Kitty, Sublime, JetBrains, or
+ * KDE apps before bridge attach). Blocks fullscreen windows (games/video players) and known games.
+ */
+bool classifyActiveX11WindowForFallback(Display* dpy, Atom activeWinAtom, Atom wmStateAtom, Atom fullscreenAtom) {
+    if (!dpy) return false;
+    Window root = DefaultRootWindow(dpy);
+    Atom actualType = 0;
+    int actualFormat = 0;
+    unsigned long nitems = 0, bytesAfter = 0;
+    unsigned char* prop = nullptr;
+
+    if (XGetWindowProperty(dpy, root, activeWinAtom, 0, 1, False, XA_WINDOW,
+                           &actualType, &actualFormat, &nitems, &bytesAfter, &prop) != 0 || !prop || nitems == 0) {
+        if (prop) XFree(prop);
+        return false;
+    }
+    Window activeWin = *reinterpret_cast<Window*>(prop);
+    XFree(prop);
+    if (activeWin == 0 || activeWin == root) return false;
+
+    // 1. Block any fullscreen window (Steam/Proton/Vulkan/OpenGL games & fullscreen video players)
+    prop = nullptr;
+    nitems = 0;
+    if (XGetWindowProperty(dpy, activeWin, wmStateAtom, 0, 16, False, XA_ATOM,
+                           &actualType, &actualFormat, &nitems, &bytesAfter, &prop) == 0 && prop) {
+        auto* atoms = reinterpret_cast<Atom*>(prop);
+        for (unsigned long i = 0; i < nitems; ++i) {
+            if (atoms[i] == fullscreenAtom) {
+                XFree(prop);
+                return false;
+            }
+        }
+        XFree(prop);
+    }
+
+    // 2. Inspect WM_CLASS to block games/players and allow known editors/terminals/browsers/chat apps
+    XClassHint ch{};
+    if (XGetClassHint(dpy, activeWin, &ch) == 0) {
+        return false;
+    }
+    std::string combined = toLowerAscii(ch.res_name) + " " + toLowerAscii(ch.res_class);
+    if (ch.res_name) XFree(ch.res_name);
+    if (ch.res_class) XFree(ch.res_class);
+
+    static const char* const kBlockedTokens[] = {
+        "steam_app_", "gamescope", "wine", "proton", "lutris", "heroic",
+        "minecraft", "retroarch", "sober", "roblox", "mpv", "vlc",
+        "celluloid", "totem", "haruna", "kodi", "obs"
+    };
+    if (containsAnyToken(combined, kBlockedTokens, sizeof(kBlockedTokens) / sizeof(kBlockedTokens[0]))) {
+        return false;
+    }
+
+    static const char* const kAllowedTextApps[] = {
+        "wpmpill", "konsole", "kate", "kwrite", "yakuake", "kdevelop",
+        "alacritty", "kitty", "wezterm", "foot", "ghostty", "gnome-terminal",
+        "xfce4-terminal", "terminator", "tilix", "xterm", "urxvt", "st-256color",
+        "code", "vscodium", "cursor", "zed", "sublime_text", "jetbrains",
+        "idea", "pycharm", "clion", "webstorm", "neovide", "emacs", "gvim",
+        "obsidian", "notion", "logseq", "firefox", "librewolf", "waterfox",
+        "zen", "brave", "chromium", "google-chrome", "chrome", "vivaldi",
+        "opera", "epiphany", "falkon", "discord", "vesktop", "armcord",
+        "telegram", "slack", "element", "signal", "thunderbird", "libreoffice",
+        "soffice", "abiword", "gedit", "mousepad", "featherpad", "leafpad"
+    };
+    return containsAnyToken(combined, kAllowedTextApps, sizeof(kAllowedTextApps) / sizeof(kAllowedTextApps[0]));
+}
 
 bool classifyKeySym(KeySym ks, KeyKind& outKind, bool& isBackspace) {
     isBackspace = false;
@@ -53,12 +188,10 @@ bool classifyKeySym(KeySym ks, KeyKind& outKind, bool& isBackspace) {
         return true;
     }
 
-    // Printable Latin-1 / ASCII characters (0x20..0x7E, 0xA0..0xFF) & Unicode keysyms (0x01000000+)
     if ((ks >= 0x0021 && ks <= 0x007E) || (ks >= 0x00A0 && ks <= 0x00FF) || (ks >= 0x01000020 && ks <= 0x0110FFFF)) {
         outKind = KeyKind::WordChar;
         return true;
     }
-    // Numpad digits & operators
     if (ks >= XK_KP_0 && ks <= XK_KP_9) {
         outKind = KeyKind::WordChar;
         return true;
@@ -83,17 +216,34 @@ bool isEditableTextAccessible(AtspiAccessible* acc) {
     AtspiRole role = atspi_accessible_get_role(acc, &err);
     if (err) g_clear_error(&err);
 
-    if (role == ATSPI_ROLE_ENTRY || role == ATSPI_ROLE_TERMINAL || role == ATSPI_ROLE_PASSWORD_TEXT) {
+    if (role == ATSPI_ROLE_ENTRY ||
+        role == ATSPI_ROLE_TERMINAL ||
+        role == ATSPI_ROLE_PASSWORD_TEXT ||
+        role == ATSPI_ROLE_AUTOCOMPLETE ||
+        role == ATSPI_ROLE_SPIN_BOX) {
         return true;
     }
 
     AtspiStateSet* states = atspi_accessible_get_state_set(acc);
     bool editable = false;
+    bool readOnly = false;
     if (states) {
         editable = atspi_state_set_contains(states, ATSPI_STATE_EDITABLE) != FALSE;
+        readOnly = atspi_state_set_contains(states, ATSPI_STATE_READ_ONLY) != FALSE;
         g_object_unref(states);
     }
-    return editable;
+    if (readOnly) return false;
+    if (editable) return true;
+
+    // Qt/KDE (Kate, QPlainTextEdit, QTextEdit) and Chromium/Brave/Electron editable inputs
+    if (role == ATSPI_ROLE_TEXT || role == ATSPI_ROLE_COMBO_BOX) {
+        return true;
+    }
+    if (AtspiEditableText* et = atspi_accessible_get_editable_text_iface(acc)) {
+        g_object_unref(et);
+        return true;
+    }
+    return false;
 }
 
 void onAtSpiCaretMoved(AtspiEvent* event, void* userData) {
@@ -147,7 +297,7 @@ void onAtSpiFocusChanged(AtspiEvent* event, void* userData) {
 }  // namespace
 
 InputCaretEngine::InputCaretEngine(AppSettings& settings, WpmTracker& tracker)
-    : settings_(settings), tracker_(tracker) {}
+    : settings_(settings), tracker_(tracker), waylandSession_(detectWaylandSession()) {}
 
 InputCaretEngine::~InputCaretEngine() {
     stop();
@@ -188,12 +338,34 @@ void InputCaretEngine::stop() {
     stopAtSpi();
 }
 
+void InputCaretEngine::notifyLocalTestKey(KeyKind kind, bool isBackspace, const CaretRect& anchorRect) {
+    if (settings_.paused) return;
+    focusedIsPassword_.store(false, std::memory_order_relaxed);
+    focusedIsTextInput_.store(true, std::memory_order_relaxed);
+    atspiConfirmedForWindow_.store(true, std::memory_order_relaxed);
+
+    if (anchorRect.valid) {
+        const double now = WpmTracker::nowSeconds();
+        std::lock_guard<std::mutex> lock(caretMutex_);
+        latestCaret_ = anchorRect;
+        lastExactCaretTime_ = now;
+        lastAnyCaretTime_ = now;
+    }
+
+    if (isBackspace) {
+        tracker_.recordBackspace(EventSource::AtSpi);
+    } else {
+        tracker_.recordKeyEvent(kind, EventSource::AtSpi);
+    }
+}
+
 void InputCaretEngine::runXInputLoop() {
     Display* dpy = XOpenDisplay(nullptr);
     if (!dpy) {
         xinputActive_.store(false, std::memory_order_relaxed);
         return;
     }
+    XSetErrorHandler(ignoreX11Errors);
 
     int xiOpcode = 0, eventBase = 0, errorBase = 0;
     if (!XQueryExtension(dpy, "XInputExtension", &xiOpcode, &eventBase, &errorBase)) {
@@ -220,7 +392,15 @@ void InputCaretEngine::runXInputLoop() {
     XISelectEvents(dpy, DefaultRootWindow(dpy), &evMask, 1);
     XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
     Atom activeWinAtom = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
+    Atom wmStateAtom = XInternAtom(dpy, "_NET_WM_STATE", False);
+    Atom fullscreenAtom = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
     XFlush(dpy);
+
+    // Classify whichever window is already active at startup
+    x11WindowAllowsFallback_.store(
+        classifyActiveX11WindowForFallback(dpy, activeWinAtom, wmStateAtom, fullscreenAtom),
+        std::memory_order_relaxed
+    );
     xinputActive_.store(true, std::memory_order_relaxed);
 
     double keyDownAt[256]{};
@@ -231,9 +411,13 @@ void InputCaretEngine::runXInputLoop() {
             XEvent ev{};
             XNextEvent(dpy, &ev);
 
-            // Real-time window switch detection (catches alt-tabbing into Steam/OpenGL/Vulkan games
-            // immediately BEFORE any keypresses happen!)
+            // Real-time window switch detection (catches alt-tabbing into games immediately)
             if (ev.type == PropertyNotify && ev.xproperty.atom == activeWinAtom) {
+                atspiConfirmedForWindow_.store(false, std::memory_order_relaxed);
+                x11WindowAllowsFallback_.store(
+                    classifyActiveX11WindowForFallback(dpy, activeWinAtom, wmStateAtom, fullscreenAtom),
+                    std::memory_order_relaxed
+                );
                 if (focusedIsTextInput_.exchange(false, std::memory_order_relaxed)) {
                     tracker_.reset();
                     std::lock_guard<std::mutex> lock(caretMutex_);
@@ -256,8 +440,16 @@ void InputCaretEngine::runXInputLoop() {
             if (evType == XI_RawKeyRelease) {
                 if (kc < 256) keyDownAt[kc] = 0.0;
             } else if (evType == XI_RawKeyPress && !settings_.paused) {
-                // Strictly ignore keystrokes when keyboard focus is NOT inside an editable text field!
-                if (!focusedIsTextInput_.load(std::memory_order_relaxed)) {
+                bool allowed = focusedIsTextInput_.load(std::memory_order_relaxed);
+                if (!allowed &&
+                    !atspiConfirmedForWindow_.load(std::memory_order_relaxed) &&
+                    x11WindowAllowsFallback_.load(std::memory_order_relaxed)) {
+                    // Non-AT-SPI editor/terminal/browser (not fullscreen, not a game)
+                    allowed = true;
+                    focusedIsTextInput_.store(true, std::memory_order_relaxed);
+                }
+
+                if (!allowed) {
                     XFreeEventData(dpy, &ev.xcookie);
                     continue;
                 }
@@ -306,13 +498,15 @@ void InputCaretEngine::runXInputLoop() {
 }
 
 void InputCaretEngine::startAtSpi() {
+    // Auto-enable desktop accessibility bus (essential on KDE Plasma 5/6 Wayland & X11!)
+    enableDesktopAccessibilityBus();
+
     const int status = atspi_init();
     if (status == 2) {
         atspiActive_.store(false, std::memory_order_relaxed);
         return;
     }
 
-    // Keep D-Bus calls tightly bounded so an unresponsive app never freezes the UI
     atspi_set_timeout(120, 120);
 
     const char* events[4] = {
@@ -377,6 +571,7 @@ void InputCaretEngine::handleAtSpiFocusEvent(void* accessibleSource, bool focuse
     auto* acc = static_cast<AtspiAccessible*>(accessibleSource);
     const bool isPwd = isPasswordAccessible(acc);
     const bool editable = isEditableTextAccessible(acc);
+    atspiConfirmedForWindow_.store(true, std::memory_order_relaxed);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
     const bool wasText = focusedIsTextInput_.exchange(editable, std::memory_order_relaxed);
     if (!editable) {
@@ -397,6 +592,7 @@ void InputCaretEngine::handleAtSpiCaretEvent(void* accessibleSource, long caretO
     const bool editable = isEditableTextAccessible(acc);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
     if (!editable) return;
+    atspiConfirmedForWindow_.store(true, std::memory_order_relaxed);
     focusedIsTextInput_.store(true, std::memory_order_relaxed);
     if (isPwd) return;
     scheduleAtSpiCaretRefresh(accessibleSource, caretOffset);
@@ -415,11 +611,12 @@ void InputCaretEngine::handleAtSpiTextEvent(
     const bool editable = isEditableTextAccessible(acc);
     focusedIsPassword_.store(isPwd, std::memory_order_relaxed);
     if (!editable) return;
+    atspiConfirmedForWindow_.store(true, std::memory_order_relaxed);
     focusedIsTextInput_.store(true, std::memory_order_relaxed);
     if (isPwd) return;
 
-    // Feed anonymous rhythm into WpmTracker (for native Wayland apps where XInput2 doesn't fire;
-    // WpmTracker automatically deduplicates within 32ms when XInput2 already saw the keystroke).
+    // Feed anonymous rhythm into WpmTracker (powers native Wayland apps like Brave/Kate/Konsole
+    // where XInput2 doesn't fire; WpmTracker deduplicates within 32ms when XInput2 already fired).
     if (!settings_.paused) {
         if (isInsert && detailLen > 0 && detailLen <= 4) {
             KeyKind kind = KeyKind::WordChar;
@@ -450,7 +647,6 @@ void InputCaretEngine::scheduleAtSpiCaretRefresh(void* accessibleSource, long ca
     pendingAccessible_ = g_object_ref(static_cast<GObject*>(accessibleSource));
     pendingCaretHint_ = caretHint;
 
-    // Coalesce within 10ms without cancelling -> never starves updates during fast typing
     if (pendingTimerId_ == 0) {
         pendingTimerId_ = g_timeout_add(
             10,
@@ -478,7 +674,9 @@ void InputCaretEngine::performAtSpiCaretQuery() {
         AtspiRect* r = atspi_component_get_extents(comp, ATSPI_COORD_TYPE_SCREEN, &err);
         if (err) g_clear_error(&err);
         if (r) {
-            if (r->width >= 16 && r->height >= 12 && r->x > -4000 && r->y > -4000) {
+            // Reject (0, 0) dummy coordinates returned by native Wayland clients that hide global window origins
+            const bool nonOrigin = !(r->x == 0 && r->y == 0);
+            if (nonOrigin && r->width >= 16 && r->height >= 12 && r->x > -4000 && r->y > -4000) {
                 compBox = {
                     static_cast<double>(r->x),
                     static_cast<double>(r->y),
@@ -503,8 +701,6 @@ void InputCaretEngine::performAtSpiCaretQuery() {
             caret = queried;
         }
 
-        // Layer 1: Query previous character right edge FIRST (prevents end-of-line (0,0) bugs
-        // in GTK/Chrome/Firefox/Electron — matching our proven macOS & Android fix!)
         auto tryCharRect = [&](long idx, bool useRightEdge) -> bool {
             if (idx < 0) return false;
             GError* e2 = nullptr;
@@ -513,7 +709,7 @@ void InputCaretEngine::performAtSpiCaretQuery() {
             if (!cr) return false;
 
             const bool sane = cr->height >= 6 && cr->height <= 260 &&
-                !(cr->x == 0 && cr->y == 0 && cr->width == 0 && cr->height == 0) &&
+                !(cr->x == 0 && cr->y == 0) &&
                 cr->x > -4000 && cr->y > -4000 && cr->x < 16000 && cr->y < 16000;
 
             bool withinComp = true;
@@ -556,11 +752,9 @@ void InputCaretEngine::performAtSpiCaretQuery() {
         lastExactCaretTime_ = now;
         lastAnyCaretTime_ = now;
     } else if (compBox.valid) {
-        // Anti-jitter lock-in: if Layer 1 succeeded recently, hold steady instead of bouncing to box edge
         if ((now - lastExactCaretTime_) < kExactCaretLockSeconds && latestCaret_.valid && latestCaret_.isExactCaret) {
             return;
         }
-        // Layer 2: Estimate inside single-line / multi-line input widget
         const double estX = std::clamp(compBox.x + 18.0, compBox.x + 8.0, compBox.x + std::max(8.0, compBox.width - 18.0));
         const double estY = compBox.height <= 56.0
             ? compBox.y + (compBox.height - 20.0) * 0.5
@@ -583,17 +777,37 @@ CaretRect InputCaretEngine::resolveAnchor(bool allowMouseFallback) {
         }
     }
 
-    // Mouse fallback ONLY when confirmed inside an editable text field!
-    if (allowMouseFallback) {
-        GdkDisplay* display = gdk_display_get_default();
-        if (display) {
-            GdkSeat* seat = gdk_display_get_default_seat(display);
-            GdkDevice* pointer = seat ? gdk_seat_get_pointer(seat) : nullptr;
-            if (pointer) {
-                gint px = 0, py = 0;
-                gdk_device_get_position(pointer, nullptr, &px, &py);
+    // Mouse fallback ONLY when confirmed inside an editable text field and pointer coordinates are non-zero
+    GdkDisplay* display = gdk_display_get_default();
+    if (allowMouseFallback && display) {
+        GdkSeat* seat = gdk_display_get_default_seat(display);
+        GdkDevice* pointer = seat ? gdk_seat_get_pointer(seat) : nullptr;
+        if (pointer) {
+            gint px = 0, py = 0;
+            gdk_device_get_position(pointer, nullptr, &px, &py);
+            if (!(px == 0 && py == 0)) {
                 return {static_cast<double>(px), static_cast<double>(py), 2.0, 20.0, true, false};
             }
+        }
+    }
+
+    // Wayland safety net: when user IS confirmed typing in a real text field (AT-SPI2 text event)
+    // but Wayland omits global window/caret/pointer coordinates, float cleanly near bottom-center
+    // of the primary monitor so the pill stays visible instead of vanishing silently.
+    if (display) {
+        GdkMonitor* mon = gdk_display_get_primary_monitor(display);
+        if (!mon) mon = gdk_display_get_monitor(display, 0);
+        if (mon) {
+            GdkRectangle work{};
+            gdk_monitor_get_workarea(mon, &work);
+            return {
+                static_cast<double>(work.x + work.width / 2),
+                static_cast<double>(work.y + std::max(48, work.height - 96)),
+                2.0,
+                20.0,
+                true,
+                false
+            };
         }
     }
     return {};

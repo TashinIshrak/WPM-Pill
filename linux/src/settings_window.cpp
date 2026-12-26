@@ -309,6 +309,7 @@ SettingsWindow::SettingsWindow(
     DailyStats& stats,
     AutoUpdater& updater,
     WpmTracker& tracker,
+    InputCaretEngine& input,
     std::function<void()> onClosed,
     std::function<void(bool)> onPauseToggled,
     std::function<void()> onExitRequested
@@ -318,6 +319,7 @@ SettingsWindow::SettingsWindow(
       stats_(stats),
       updater_(updater),
       tracker_(tracker),
+      input_(input),
       onClosed_(std::move(onClosed)),
       onPauseToggled_(std::move(onPauseToggled)),
       onExitRequested_(std::move(onExitRequested)) {
@@ -428,7 +430,7 @@ void SettingsWindow::openUrl(const char* url) {
 
 void SettingsWindow::buildUi() {
     window_ = gtk_application_window_new(app_);
-    gtk_window_set_title(GTK_WINDOW(window_), "WPMPill");
+    gtk_window_set_title(GTK_WINDOW(window_), "WPM Pill");
     gtk_window_set_default_size(GTK_WINDOW(window_), 860, 650);
     gtk_window_set_position(GTK_WINDOW(window_), GTK_WIN_POS_CENTER);
     gtk_style_context_add_class(gtk_widget_get_style_context(window_), "wpm-root");
@@ -499,11 +501,11 @@ GtkWidget* SettingsWindow::buildSidebar() {
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_style_context_add_class(gtk_widget_get_style_context(box), "wpm-sidebar");
 
-    // Two-tone WPMPill wordmark: WPM (#EDEDED) + Pill (#E2A44D)
+    // Two-tone WPM Pill wordmark: WPM (#EDEDED) + Pill (#E2A44D)
     GtkWidget* titleLbl = gtk_label_new(nullptr);
     gtk_label_set_markup(
         GTK_LABEL(titleLbl),
-        "<span size='18000' weight='600' foreground='#EDEDED'>WPM</span>"
+        "<span size='18000' weight='600' foreground='#EDEDED'>WPM</span> "
         "<span size='18000' weight='600' foreground='#E2A44D'>Pill</span>"
     );
     gtk_widget_set_halign(titleLbl, GTK_ALIGN_START);
@@ -734,6 +736,74 @@ GtkWidget* SettingsWindow::buildStageArea() {
     testEntry_ = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(testEntry_), "Type here to test live WPM, speed colors, glassmorphism, and shake...");
     gtk_style_context_add_class(gtk_widget_get_style_context(testEntry_), "wpm-entry");
+
+    auto computeEntryCaretRect = [](GtkWidget* entry) -> CaretRect {
+        CaretRect rect{};
+        if (!entry || !gtk_widget_get_realized(entry)) return rect;
+        GdkWindow* win = gtk_widget_get_window(entry);
+        if (!win) return rect;
+        gint ox = 0, oy = 0;
+        gdk_window_get_origin(win, &ox, &oy);
+        if (!gtk_widget_get_has_window(entry)) {
+            GtkAllocation alloc{};
+            gtk_widget_get_allocation(entry, &alloc);
+            ox += alloc.x;
+            oy += alloc.y;
+        }
+
+        gint lx = 0, ly = 0;
+        gtk_entry_get_layout_offsets(GTK_ENTRY(entry), &lx, &ly);
+        PangoLayout* lay = gtk_entry_get_layout(GTK_ENTRY(entry));
+        int pos = gtk_editable_get_position(GTK_EDITABLE(entry));
+        const char* txt = gtk_entry_get_text(GTK_ENTRY(entry));
+        int byteIdx = 0;
+        if (txt && pos > 0) {
+            const char* p = g_utf8_offset_to_pointer(txt, pos);
+            byteIdx = static_cast<int>(p - txt);
+        }
+        PangoRectangle strong{};
+        if (lay) {
+            pango_layout_get_cursor_pos(lay, byteIdx, &strong, nullptr);
+        }
+        double cx = static_cast<double>(ox + lx) + (strong.x / static_cast<double>(PANGO_SCALE));
+        double cy = static_cast<double>(oy + ly) + (strong.y / static_cast<double>(PANGO_SCALE));
+        double ch = std::clamp(strong.height / static_cast<double>(PANGO_SCALE), 16.0, 28.0);
+        rect = {cx, cy, 2.0, ch, true, true};
+        return rect;
+    };
+
+    auto* insCb = ownCallback(std::function<void(const char*, int)>([this, computeEntryCaretRect](const char* text, int len) {
+        if (!text || len <= 0 || len > 8) return;
+        KeyKind kind = KeyKind::WordChar;
+        char last = text[len - 1];
+        if (last == '\n' || last == '\r' || last == '.' || last == '!' || last == '?') {
+            kind = KeyKind::SentenceEnd;
+        } else if (last == ' ' || last == '\t' || last == ',' || last == ';' || last == ':') {
+            kind = KeyKind::WordDelimiter;
+        }
+        input_.notifyLocalTestKey(kind, false, computeEntryCaretRect(testEntry_));
+    }));
+    g_signal_connect_after(
+        testEntry_,
+        "insert-text",
+        G_CALLBACK(+[](GtkEditable*, gchar* newText, gint newLen, gpointer, gpointer d) {
+            static_cast<TypedCallback<std::function<void(const char*, int)>>*>(d)->fn(newText, newLen);
+        }),
+        insCb
+    );
+
+    auto* delCb = ownCallback(std::function<void()>([this, computeEntryCaretRect]() {
+        input_.notifyLocalTestKey(KeyKind::WordChar, true, computeEntryCaretRect(testEntry_));
+    }));
+    g_signal_connect_after(
+        testEntry_,
+        "delete-text",
+        G_CALLBACK(+[](GtkEditable*, gint, gint, gpointer d) {
+            static_cast<TypedCallback<std::function<void()>>*>(d)->fn();
+        }),
+        delCb
+    );
+
     gtk_box_pack_start(GTK_BOX(wrap), testEntry_, FALSE, FALSE, 0);
 
     return wrap;
@@ -2081,6 +2151,17 @@ GtkWidget* SettingsWindow::buildPositionAppPage() {
         [this](bool v) { settings_.startMinimized = v; },
         &startMinSwitch_
     ), FALSE, FALSE, 0);
+
+    if (input_.isWaylandSession()) {
+        std::string tipText = input_.isAtSpiActive()
+            ? "Wayland session detected · AT-SPI2 bridge active. On KDE Plasma 6, enabling Legacy X11 App Support (All keys) adds global tracking for non-AT-SPI terminals too."
+            : "Wayland session detected · Enable Desktop Accessibility or KDE Legacy X11 App Support (All keys) for system-wide tracking.";
+        GtkWidget* wlTip = gtk_label_new(tipText.c_str());
+        gtk_widget_set_halign(wlTip, GTK_ALIGN_START);
+        gtk_label_set_line_wrap(GTK_LABEL(wlTip), TRUE);
+        gtk_style_context_add_class(gtk_widget_get_style_context(wlTip), "wpm-row-sub");
+        gtk_box_pack_start(GTK_BOX(appBody), wlTip, FALSE, FALSE, 2);
+    }
 
     // Card 3: Updates (Automatic background check + SHA-256 verified download + Click to restart)
     GtkWidget* updBody = nullptr;

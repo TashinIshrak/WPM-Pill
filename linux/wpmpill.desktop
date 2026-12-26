@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=WPMPill
+Name=WPM Pill
 GenericName=Live Typing Speed Overlay
 Comment=Show live typing speed (WPM) in a floating pill beside your cursor
 Exec=wpmpill

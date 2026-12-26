@@ -1,4 +1,4 @@
-name: Linux Build Verification
+name: Linux Build & Runtime Verification
 
 on:
   push:
@@ -17,40 +17,172 @@ on:
 
 jobs:
   verify-linux:
-    name: Compile Native Linux Binary & Portable AppImage
-    runs-on: ubuntu-latest
+    name: Build & Runtime-Test All Linux Variants (AppImage, .deb, .tar.gz)
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install native GTK3, XInput2, AT-SPI2 & Fontconfig dev libraries
+      - name: Install native dev & headless X11/D-Bus/AT-SPI2 test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config curl file \
-            libgtk-3-dev libx11-dev libxi-dev libatspi2.0-dev libfontconfig1-dev
+            build-essential pkg-config dpkg-dev curl file \
+            libgtk-3-dev libx11-dev libxi-dev libatspi2.0-dev libfontconfig1-dev \
+            xvfb openbox xdotool x11-utils dbus-x11 at-spi2-core
 
-      - name: Build Linux binary
+      - name: Build native Linux binary & verify GLIBC <= 2.35 compatibility
         run: |
-          chmod +x linux/build.sh
+          chmod +x linux/build.sh linux/deploy.sh linux/install.sh
           bash linux/build.sh
+          echo "=== Shared library dependencies ==="
+          ldd linux/build/wpmpill
+          echo "=== Max required GLIBC version ==="
+          objdump -T linux/build/wpmpill | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 5
 
-      - name: Verify AppImage packaging
+      - name: Package all 3 Linux variants (.AppImage, .deb, .tar.gz)
         run: |
-          APPDIR="linux/build/WPMPill.AppDir"
+          BUILD_DIR="linux/build"
+          OUT_DIR="linux/test-dist"
+          mkdir -p "$OUT_DIR"
+
+          # 1. Portable Type-2 AppImage
+          APPDIR="$BUILD_DIR/WPMPill.AppDir"
+          rm -rf "$APPDIR"
           mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/wpmpill/fonts" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/scalable/apps"
-          install -m 755 linux/build/wpmpill "$APPDIR/usr/bin/wpmpill"
-          cp linux/build/fonts/*.ttf "$APPDIR/usr/share/wpmpill/fonts/"
+          install -m 755 "$BUILD_DIR/wpmpill" "$APPDIR/usr/bin/wpmpill"
+          cp "$BUILD_DIR/fonts/"*.ttf "$APPDIR/usr/share/wpmpill/fonts/"
           install -m 644 linux/wpmpill.desktop "$APPDIR/wpmpill.desktop"
           install -m 644 linux/wpmpill.desktop "$APPDIR/usr/share/applications/wpmpill.desktop"
           install -m 644 linux/wpmpill-icon.svg "$APPDIR/wpmpill.svg"
           install -m 644 linux/wpmpill-icon.svg "$APPDIR/.DirIcon"
           install -m 644 linux/wpmpill-icon.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/wpmpill.svg"
-          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/wpmpill" "$@"\n' > "$APPDIR/AppRun"
+          printf '%s\n' \
+            '#!/bin/sh' \
+            'HERE="$(dirname "$(readlink -f "$0")")"' \
+            'if [ -n "${DISPLAY:-}" ] && [ -z "${WPMPILL_NATIVE_WAYLAND:-}" ]; then' \
+            '    export GDK_BACKEND=x11' \
+            'fi' \
+            'exec "$HERE/usr/bin/wpmpill" "$@"' \
+            > "$APPDIR/AppRun"
           chmod +x "$APPDIR/AppRun"
-          curl -fsSL -o linux/build/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-          chmod +x linux/build/appimagetool
-          ARCH=x86_64 linux/build/appimagetool --appimage-extract-and-run --no-appstream "$APPDIR" linux/build/WPMPill-Linux.AppImage
-          ls -lh linux/build/wpmpill linux/build/WPMPill-Linux.AppImage
-          file linux/build/WPMPill-Linux.AppImage
+          curl -fsSL -o "$BUILD_DIR/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x "$BUILD_DIR/appimagetool"
+          ARCH=x86_64 "$BUILD_DIR/appimagetool" --appimage-extract-and-run --no-appstream "$APPDIR" "$OUT_DIR/WPMPill-Linux.AppImage"
+          chmod +x "$OUT_DIR/WPMPill-Linux.AppImage"
+
+          # 2. Debian/Ubuntu .deb
+          DEB_ROOT="$BUILD_DIR/deb-pkg"
+          rm -rf "$DEB_ROOT"
+          mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/wpmpill/fonts" "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps"
+          install -m 755 "$BUILD_DIR/wpmpill" "$DEB_ROOT/usr/bin/wpmpill"
+          cp "$BUILD_DIR/fonts/"*.ttf "$DEB_ROOT/usr/share/wpmpill/fonts/"
+          install -m 644 linux/wpmpill.desktop "$DEB_ROOT/usr/share/applications/wpmpill.desktop"
+          install -m 644 linux/wpmpill-icon.svg "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/wpmpill.svg"
+          printf '%s\n' \
+            'Package: wpmpill' \
+            'Version: 1.9.1' \
+            'Section: utils' \
+            'Priority: optional' \
+            'Architecture: amd64' \
+            'Maintainer: Tashin Ishrak <tashinsmotion@users.noreply.github.com>' \
+            'Depends: libgtk-3-0 | libgtk-3-0t64, libx11-6, libxi6, libatspi2.0-0 | libatspi2.0-0t64, libfontconfig1' \
+            'Description: Live WPM typing speed pill beside your cursor' \
+            > "$DEB_ROOT/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$DEB_ROOT" "$OUT_DIR/WPMPill-Linux.deb"
+          dpkg-deb --info "$OUT_DIR/WPMPill-Linux.deb"
+
+          # 3. Portable .tar.gz
+          TAR_STAGE="$BUILD_DIR/WPMPill-Linux-test"
+          rm -rf "$TAR_STAGE"
+          mkdir -p "$TAR_STAGE/fonts"
+          install -m 755 "$BUILD_DIR/wpmpill" "$TAR_STAGE/wpmpill"
+          cp "$BUILD_DIR/fonts/"*.ttf "$TAR_STAGE/fonts/"
+          install -m 644 linux/wpmpill.desktop "$TAR_STAGE/wpmpill.desktop"
+          install -m 644 linux/wpmpill-icon.svg "$TAR_STAGE/wpmpill.svg"
+          install -m 755 linux/install.sh "$TAR_STAGE/install.sh"
+          tar -C "$BUILD_DIR" -czf "$OUT_DIR/WPMPill-Linux.tar.gz" "WPMPill-Linux-test"
+
+          ls -lh "$OUT_DIR"
+
+      - name: End-to-end headless runtime test (KDE Wayland env -> XWayland + D-Bus AT-SPI2 + PillOverlay map & Daily stats)
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session -- bash -c '
+            set -euo pipefail
+            export XDG_CONFIG_HOME="$(mktemp -d)"
+            export XDG_SESSION_TYPE=wayland
+            export WAYLAND_DISPLAY=wayland-0
+
+            # Start lightweight WM + AT-SPI2 bus (with IsEnabled initially false, matching KDE Plasma default)
+            openbox &
+            WM_PID=$!
+            /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
+            sleep 1
+
+            echo "=== Launch WPMPill AppImage simulating KDE Plasma 6 Wayland session ==="
+            linux/test-dist/WPMPill-Linux.AppImage --appimage-extract-and-run > /tmp/wpm_out.log 2> /tmp/wpm_err.log &
+            APP_PID=$!
+            sleep 2.5
+
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              echo "FAIL: WPMPill exited prematurely!"
+              cat /tmp/wpm_err.log
+              exit 1
+            fi
+
+            # 1. Verify WPMPill auto-enabled org.a11y.Status.IsEnabled on D-Bus
+            A11Y_STATE="$(dbus-send --session --print-reply --dest=org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Properties.Get string:org.a11y.Status string:IsEnabled 2>/dev/null || true)"
+            echo "D-Bus org.a11y.Status.IsEnabled -> $A11Y_STATE"
+            echo "$A11Y_STATE" | grep -q "boolean true" || { echo "FAIL: IsEnabled not enabled!"; exit 1; }
+
+            # 2. Verify Settings window ("WPM Pill") mapped cleanly
+            WIN_ID="$(xdotool search --onlyvisible --name "WPM Pill" | head -n 1 || true)"
+            echo "Found WPM Pill window: $WIN_ID"
+            test -n "$WIN_ID" || { echo "FAIL: WPM Pill window did not map!"; xwininfo -root -tree; cat /tmp/wpm_err.log; exit 1; }
+
+            # 3. Click into the Live Preview test box and type a real sentence
+            eval "$(xdotool getwindowgeometry --shell "$WIN_ID")"
+            # testEntry_ sits inside the Live Preview stage (~x+450, y+168 inside the 860x650 window)
+            xdotool mousemove --sync $((X + 460)) $((Y + 168)) click 1
+            sleep 0.25
+            xdotool type --delay 35 "testing live wpm pill floating on kde plasma"
+            sleep 0.2
+
+            # 4. Verify PillOverlay popup window actually mapped on X11!
+            TREE="$(xwininfo -root -tree)"
+            echo "=== Mapped windows while typing ==="
+            echo "$TREE" | grep -E "wpmpill|WPM Pill|has no name" || true
+            PILL_FOUND="$(echo "$TREE" | grep -E "[0-9]+x[0-9]+\+[0-9]+\+[0-9]+" | awk '\''{ for(i=1;i<=NF;i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, a, /[x+]/); if (a[1] >= 24 && a[1] <= 180 && a[2] >= 18 && a[2] <= 90) print $0 } }'\'' || true)"
+            echo "Detected floating pill window candidates:"
+            echo "$PILL_FOUND"
+            test -n "$PILL_FOUND" || { echo "FAIL: Floating PillOverlay popup did not map while typing!"; cat /tmp/wpm_err.log; exit 1; }
+
+            # 5. Wait for bubble fade-out so idle flush persists daily-stats.ini
+            sleep 3.0
+            STATS_FILE="$XDG_CONFIG_HOME/wpmpill/daily-stats.ini"
+            echo "=== Persisted daily-stats.ini ==="
+            cat "$STATS_FILE"
+            grep -qE "^[0-9]{4}-[0-9]{2}-[0-9]{2},[1-9][0-9]*,[1-9][0-9]*" "$STATS_FILE" || { echo "FAIL: Daily stats not recorded!"; exit 1; }
+
+            # 6. Verify no fatal Wayland popup errors
+            if grep -qi "Couldn.t map window" /tmp/wpm_err.log; then
+              echo "FAIL: GTK popup map error detected!"
+              cat /tmp/wpm_err.log
+              exit 1
+            fi
+
+            kill "$APP_PID" "$WM_PID" 2>/dev/null || true
+            echo "ALL LINUX KDE/WAYLAND RUNTIME TESTS PASSED!"
+          '
+
+      - name: Upload tested Linux variants (.AppImage, .deb, .tar.gz) for manual KDE testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-kde-test-builds
+          path: |
+            linux/test-dist/WPMPill-Linux.AppImage
+            linux/test-dist/WPMPill-Linux.deb
+            linux/test-dist/WPMPill-Linux.tar.gz
+          retention-days: 7

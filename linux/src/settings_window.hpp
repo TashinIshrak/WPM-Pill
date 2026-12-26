@@ -2,6 +2,7 @@
 
 #include "auto_updater.hpp"
 #include "daily_stats.hpp"
+#include "input_caret_engine.hpp"
 #include "settings.hpp"
 #include "wpm_tracker.hpp"
 
@@ -29,6 +30,7 @@ public:
         DailyStats& stats,
         AutoUpdater& updater,
         WpmTracker& tracker,
+        InputCaretEngine& input,
         std::function<void()> onClosed,
         std::function<void(bool)> onPauseToggled,
         std::function<void()> onExitRequested
@@ -94,6 +96,7 @@ private:
     DailyStats& stats_;
     AutoUpdater& updater_;
     WpmTracker& tracker_;
+    InputCaretEngine& input_;
     std::function<void()> onClosed_;
     std::function<void(bool)> onPauseToggled_;
     std::function<void()> onExitRequested_;
