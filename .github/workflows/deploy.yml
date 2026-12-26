@@ -237,7 +237,7 @@ jobs:
   build-linux:
     name: Build Native Linux (AppImage, .deb & .tar.gz) & Attach to Release
     needs: build-windows
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     if: github.ref == 'refs/heads/main'
 
     steps:

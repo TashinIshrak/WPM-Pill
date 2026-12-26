@@ -85,7 +85,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSTextFieldDel
             backing: .buffered,
             defer: false
         )
-        window.title = "WPMPill — \(Self.brandName)"
+        window.title = "WPM Pill — \(Self.brandName)"
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = UiPalette.canvas
         window.titlebarAppearsTransparent = true

@@ -203,9 +203,9 @@ final class ClickableLabel: InteractiveView {
     }
 }
 
-/// Crisp two-tone compound wordmark ("WPM" in primary ivory + "Pill" in warm brass).
+/// Crisp two-tone compound wordmark ("WPM " in primary ivory + "Pill" in warm brass).
 final class TwoToneWordmark: FlippedView {
-    var partOne: String = "WPM"
+    var partOne: String = "WPM "
     var partTwo: String = "Pill"
     var colorOne: NSColor = UiPalette.textPrimary
     var colorTwo: NSColor = UiPalette.accent

@@ -2,6 +2,17 @@
 
 All notable changes to **WPMPill** are documented in this file.
 
+## [v1.9.1] — 2026-12-26
+### Changed
+- **Top Brand Wordmark (`WPM Pill`)**: Updated the top header wordmark and window title to **WPM Pill** (with clean spacing between `WPM` and `Pill`) across Windows, macOS, Linux, and Android.
+
+### Fixed
+- **Linux KDE Plasma 6 (Wayland & X11) Visibility & Tracking**:
+  - Automatically selects XWayland (`GDK_BACKEND=x11` when `DISPLAY` is set) so the floating pill maps cleanly above Wayland windows (Brave, Kate, Konsole, etc.), glides smoothly at 120 Hz, enables real KDE Kawase blur (`_KDE_NET_WM_BLUR_BEHIND_REGION`), and shows the Plasma system tray icon.
+  - Silently activates `org.a11y.Status.IsEnabled = true` over Session D-Bus on startup (no screen reader speech) so KDE/Qt5/Qt6, Brave/Chromium, Firefox, VS Code, and GTK apps stream live AT-SPI2 typing & caret events immediately.
+  - Broadened Qt/KDE & Chromium editable role detection (`AUTOCOMPLETE`, `TEXT`, `SPIN_BOX`, `AtspiEditableText`) + added non-fullscreen editor/terminal/browser `WM_CLASS` fallback while keeping fullscreen/windowed games blocked.
+  - Hooked WPMPill's Live Preview test box directly with exact GTK caret coordinates, added KWin post-show move/raise, added a Wayland fallback anchor when global screen coords are omitted, and switched Linux release builds to `ubuntu-22.04` (`GLIBC 2.35`) across `.AppImage`, `.deb`, and `.tar.gz`.
+
 ## [v1.9.0] — 2026-12-26
 ### Added
 - **Interactive Daily / Weekly / Monthly Activity Graph & 365-Day Records (All 4 Platforms)**:

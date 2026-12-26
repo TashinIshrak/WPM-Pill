@@ -211,7 +211,15 @@ bool PillOverlay::onTick() {
     gtk_widget_set_opacity(window_, std::clamp(opacity_, 0.0, 1.0));
     if (!visible_ && hasPos_) {
         gtk_widget_show_all(window_);
-        // Re-apply empty input shape after show to guarantee click-through on every WM
+        // Re-apply move, raise, blur hint, and empty click-through input region AFTER mapping
+        // (KWin on KDE Plasma ignores move/blur/shape calls issued while unmapped)
+        gtk_window_move(GTK_WINDOW(window_), lastWinX_, lastWinY_);
+        if (GdkWindow* gw = gtk_widget_get_window(window_)) {
+            gdk_window_raise(gw);
+        }
+        if (settings_.glassEnabled) {
+            updateWindowBlurHint(true, pad, pad, metrics_.widthPx, metrics_.heightPx, rad);
+        }
         cairo_region_t* emptyRegion = cairo_region_create();
         gtk_widget_input_shape_combine_region(window_, emptyRegion);
         cairo_region_destroy(emptyRegion);

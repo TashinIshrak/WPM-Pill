@@ -109,7 +109,7 @@ class TwoToneWordmarkView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = (p1.measureText("WPM") + p2.measureText("Pill") + context.dp(4f)).roundToInt()
+        val w = (p1.measureText("WPM ") + p2.measureText("Pill") + context.dp(4f)).roundToInt()
         val h = context.dpInt(26f)
         setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
     }
@@ -117,9 +117,9 @@ class TwoToneWordmarkView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val fm = p1.fontMetrics
         val baseline = height * 0.5f - (fm.ascent + fm.descent) * 0.5f
-        val w1 = p1.measureText("WPM")
+        val w1 = p1.measureText("WPM ")
         canvas.drawText("WPM", 0f, baseline, p1)
-        canvas.drawText("Pill", w1 + context.dp(0.5f), baseline, p2)
+        canvas.drawText("Pill", w1, baseline, p2)
     }
 }
 

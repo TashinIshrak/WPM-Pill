@@ -7,6 +7,7 @@
 #include "settings_window.hpp"
 #include "wpm_tracker.hpp"
 
+#include <cstdlib>
 #include <cstring>
 #include <gtk/gtk.h>
 #include <memory>
@@ -76,6 +77,7 @@ struct AppRuntime {
                 *stats,
                 *updater,
                 *tracker,
+                *input,
                 [this]() {
                     // Defer destruction safely to idle so GTK finishes window destroy cleanly
                     g_idle_add(
@@ -265,6 +267,15 @@ struct AppRuntime {
 }  // namespace wpmpill
 
 int main(int argc, char** argv) {
+    // On KDE Plasma 6 Wayland (and GNOME Wayland), GTK3 cannot map unparented GTK_WINDOW_POPUP
+    // overlays or position them via gtk_window_move on native Wayland. Using XWayland whenever
+    // DISPLAY is present makes the floating pill map cleanly above every Wayland window, glide
+    // at 120 Hz, support KDE Kawase glass blur, and display the Plasma system tray icon.
+    const char* displayEnv = std::getenv("DISPLAY");
+    if (displayEnv && displayEnv[0] != '\0' && !std::getenv("WPMPILL_NATIVE_WAYLAND")) {
+        setenv("GDK_BACKEND", "x11", 1);
+    }
+
     GtkApplication* app = gtk_application_new(
         "com.tashinsmotion.wpmpill",
         G_APPLICATION_HANDLES_COMMAND_LINE

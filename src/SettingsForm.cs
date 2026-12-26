@@ -97,7 +97,7 @@ namespace LiveWPM
             _exitCallback = exitCallback;
             _liveWpmProvider = liveWpmProvider;
 
-            Text = "WPMPill — " + BrandName;
+            Text = "WPM Pill — " + BrandName;
             Icon = appIcon;
             BackColor = UiPalette.Canvas;
             ForeColor = UiPalette.TextPrimary;
@@ -257,7 +257,7 @@ namespace LiveWPM
             var wordmark = new TwoToneWordmark
             {
                 Left = 20, Top = 18, Width = 168, Height = 26,
-                PartOne = "WPM",
+                PartOne = "WPM ",
                 PartTwo = "Pill",
                 ColorOne = UiPalette.TextPrimary,
                 ColorTwo = UiPalette.Accent
